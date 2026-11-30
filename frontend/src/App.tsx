@@ -70,6 +70,7 @@ export function App() {
         no_code: 'Không nhận được mã xác thực từ Google.',
         code_missing: 'Không nhận được mã xác thực từ Google.',
         no_client_config: 'Hệ thống chưa cấu hình Google OAuth Client Secret.',
+        demo_mode_no_gmail: 'Chế độ demo không hỗ trợ kết nối Gmail.',
         auth_failed: 'Xác thực Google thất bại. Vui lòng thử lại.',
       };
       setAuthError(errorMap[err] || `Xác thực thất bại (${err}).`);
@@ -117,6 +118,7 @@ export function App() {
   }, [showSnackbar]);
 
   const handleLogout = async () => {
+    const isDemo = Boolean(user?.demo_mode);
     try {
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
@@ -125,6 +127,11 @@ export function App() {
       });
     } catch (e) {
       console.error('Logout error:', e);
+    }
+    if (isDemo) {
+      await checkAuth();
+      showSnackbar('Đã làm mới phiên Demo.', 'info');
+      return;
     }
     setUser(null);
     showSnackbar('Đã đăng xuất thành công.', 'info');

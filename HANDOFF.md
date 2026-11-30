@@ -201,7 +201,10 @@ Tài liệu bàn giao nhanh trạng thái hiện tại của dự án để ti�
     - Khởi động an toàn: Từ chối khởi động nếu `APP_BASE_URL` là https hoặc tên miền ngoài localhost (`validate_demo_mode_or_raise`). Ghi log cảnh báo an toàn khi demo chạy.
   - **Frontend MD3**: Hiển thị banner *"Chế độ demo: dữ liệu mẫu, không kết nối Gmail"* ngay dưới TopBar khi `user.demo_mode=true`, hỗ trợ responsive và Dark Mode.
   - **README.md & .env.example**: Viết lại README ngắn gọn tiếng Việt đầy đủ 5 mục (chạy thử nhanh 1 lệnh, các thử nghiệm gợi ý, dùng Gemini thật, dùng Google OAuth, và xử lý sự cố / lưu ý an toàn). Cập nhật `.env.example` đầy đủ các biến mới.
-  - **Kiểm thử**: Bộ kiểm thử unit tests `backend/tests/test_docker_v1_demo.py` (6 tests mới, mock 100%). Toàn bộ **87/87 tests pass** (100%), `npm run build` thành công, `docker-compose config` hợp lệ.
+  - **Kiểm thử**: Bộ kiểm thử unit tests `backend/tests/test_docker_v1_demo.py` (8 tests mới, mock 100%). Toàn bộ **89/89 tests pass** (100%), `python -m compileall -q backend/app` sạch, `npm run build` thành công, `docker-compose config` hợp lệ.
+  - **Sửa Chế độ Demo Docker (`docker-demo-wip`)**:
+    - `backend/app/auth/router.py`: `GET /auth/google/callback` chuyển hướng về `APP_BASE_URL/` khi `AUTH_MODE=demo`; `GET /auth/me` đặt cookie `secure` theo `APP_BASE_URL.startswith("https")`.
+    - `frontend/src/App.tsx` & `UserMenu.tsx`: ẩn "Kết nối Gmail" khi `demo_mode=true`, đăng xuất ở chế độ demo chỉ làm mới phiên Demo thay vì chuyển về `LoginPage`, bổ sung thông báo `demo_mode_no_gmail`.
 
 ---
 

@@ -86,7 +86,19 @@ export const UserMenu = ({
 
           {/* Gmail connection section */}
           <div style={{ padding: '8px 0', borderBottom: '1px solid var(--md-outline-variant)' }}>
-            {user?.gmail_connected ? (
+            {user?.demo_mode ? (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '6px 16px',
+                fontSize: '12px',
+                color: 'var(--md-on-surface-variant)',
+              }}>
+                <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>info</span>
+                <span>Chế độ demo (không kết nối Gmail)</span>
+              </div>
+            ) : user?.gmail_connected ? (
               <>
                 <div style={{
                   display: 'flex',

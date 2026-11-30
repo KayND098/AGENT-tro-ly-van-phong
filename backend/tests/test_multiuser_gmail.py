@@ -16,6 +16,7 @@ from app.db import init_db
 from app.auth.db_auth import (
     init_auth_tables,
     upsert_user,
+    create_session,
     upsert_user_google_token,
     get_user_google_token,
     delete_user_google_token,
@@ -33,9 +34,11 @@ class TestMultiuserGmail(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path = os.path.join(self.temp_dir.name, "multiuser_gmail_test.db")
         self.orig_env = {}
-        for key in ("DATABASE_PATH", "LLM_PROVIDER", "EMAIL_PROVIDER", "APP_BASE_URL", "GMAIL_OWNER_EMAIL"):
+        for key in ("DATABASE_PATH", "LLM_PROVIDER", "EMAIL_PROVIDER", "APP_BASE_URL", "GMAIL_OWNER_EMAIL", "TOKEN_ENCRYPTION_KEY"):
             self.orig_env[key] = os.environ.get(key)
 
+        from cryptography.fernet import Fernet
+        os.environ["TOKEN_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
         os.environ["DATABASE_PATH"] = self.db_path
         os.environ["LLM_PROVIDER"] = "fake"
         os.environ["EMAIL_PROVIDER"] = "google"
@@ -101,8 +104,9 @@ class TestMultiuserGmail(unittest.TestCase):
             res_b = search_email_handler(query="Dự án A", user=USER_B)
             self.assertEqual(res_b["count"], 0)
             self.assertEqual(res_b["emails"], [])
-            self.assertIn("Tài khoản của bạn chưa kết nối Gmail", res_b.get("error", ""))
-            self.assertIn("Kết nối Gmail", res_b.get("error", ""))
+            self.assertEqual(res_b.get("error"), "gmail_not_connected")
+            self.assertIn("Tài khoản của bạn chưa kết nối Gmail", res_b.get("message", ""))
+            self.assertIn("Kết nối Gmail", res_b.get("message", ""))
 
     def test_2_connect_gmail_endpoint_creates_url_with_purpose_and_user_id(self):
         """
@@ -169,6 +173,8 @@ class TestMultiuserGmail(unittest.TestCase):
              patch("google_auth_oauthlib.flow.Flow.from_client_secrets_file", return_value=mock_flow_instance), \
              patch("google.oauth2.id_token.verify_oauth2_token", return_value=fake_id_info):
 
+            session_tok = create_session(USER_A["id"], 1, db_path=self.db_path)
+            self.client.cookies.set("session_id", session_tok)
             resp = self.client.get(
                 f"/auth/google/callback?state={state}&code=auth_code_alice",
                 follow_redirects=False,
@@ -220,6 +226,8 @@ class TestMultiuserGmail(unittest.TestCase):
              patch("google_auth_oauthlib.flow.Flow.from_client_secrets_file", return_value=mock_flow_instance), \
              patch("google.oauth2.id_token.verify_oauth2_token", return_value=fake_id_info):
 
+            session_tok = create_session(USER_A["id"], 1, db_path=self.db_path)
+            self.client.cookies.set("session_id", session_tok)
             resp = self.client.get(
                 f"/auth/google/callback?state={state}&code=auth_code_attacker",
                 follow_redirects=False,

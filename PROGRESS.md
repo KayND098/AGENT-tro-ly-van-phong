@@ -1,6 +1,6 @@
 # PROGRESS.md - Tiến Độ Dự Án Trợ Lý Văn Phòng AI
 
-## Trạng Thái Hiện Tại: Hoàn thành ĐÓNG GÓI BẢN v1 bằng Docker Compose & Chế độ Demo (87/87 tests pass, Frontend build pass, docker-compose config pass)
+## Trạng Thái Hiện Tại: Hoàn thành sửa Chế độ Demo Docker & kiểm thử toàn diện (89/89 tests pass, compileall sạch, Frontend build pass)
 
 - [x] Tạo `AGENTS.md` (luật hệ thống, phân quyền rủi ro tool)
 - [x] Tạo `docs/SKELETON_SPEC.md`
@@ -240,6 +240,11 @@
     - Ở demo, `send_email` và `delete_rows` vẫn bắt buộc đi qua `pending_action`.
     - Đường dẫn dữ liệu đọc từ biến môi trường (`DATABASE_PATH`, `DOCS_DIR`), không ghi vào mã nguồn.
   - [x] Toàn bộ **87/87 tests pass** (100%), `npm run build` thành công, `docker-compose config` hợp lệ.
+- [x] **Sửa Chế Độ Demo Docker (`docker-demo-wip`)**:
+  - [x] `GET /auth/google/callback` khi `AUTH_MODE=demo` chuyển hướng thẳng về `APP_BASE_URL/`, không xử lý state hay trả 500.
+  - [x] `GET /auth/me` khi `AUTH_MODE=demo` cấp session cookie với cờ `secure` theo `APP_BASE_URL` (không đặt `Secure` khi `http`).
+  - [x] Frontend (`App.tsx`, `UserMenu.tsx`): ở chế độ demo không hiển thị nút "Kết nối Gmail", đăng xuất chỉ làm mới phiên Demo (không đưa về `LoginPage` / `/auth/google/login`), bổ sung thông báo lỗi `demo_mode_no_gmail` và giữ `no_client_config`.
+  - [x] Bổ sung test trong `test_docker_v1_demo.py` (8 tests) và đồng bộ test cũ (`test_multiuser_gmail.py`, `test_multiuser_isolation.py`): tổng **89/89 tests pass**, `python -m compileall -q backend/app` sạch, `npm run build` pass.
 
 ---
 

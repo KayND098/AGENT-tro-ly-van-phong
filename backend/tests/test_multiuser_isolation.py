@@ -396,12 +396,13 @@ class TestMultiuserIsolation(unittest.TestCase):
             # Không được khởi tạo hoặc đọc GmailProvider
             mock_gp.assert_not_called()
             self.assertEqual(result["count"], 0)
-            self.assertIn("Tài khoản này chưa kết nối Gmail", result.get("error", ""))
+            self.assertEqual(result.get("error"), "gmail_not_connected")
+            self.assertIn("chưa kết nối Gmail", result.get("message", ""))
 
-        # Với tài khoản chính xác là boss@company.com (được phép qua chốt chặn, fallback mock vì chưa có token file thật)
+        # Với tài khoản boss@company.com nhưng chưa kết nối token trong DB -> cũng báo chưa kết nối Gmail
         user_boss = {"id": 1, "email": "boss@company.com"}
         result_boss = search_email_handler(query="họp", user=user_boss)
-        self.assertNotIn("Tài khoản này chưa kết nối Gmail", result_boss.get("error", ""))
+        self.assertEqual(result_boss.get("error"), "gmail_not_connected")
 
 
 if __name__ == "__main__":

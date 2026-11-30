@@ -46,6 +46,7 @@ class TestDockerV1Demo(unittest.TestCase):
             "EMAIL_PROVIDER",
             "LLM_PROVIDER",
             "ALLOWED_EMAILS",
+            "GOOGLE_WEB_CLIENT_FILE",
         ):
             self.orig_env[key] = os.environ.get(key)
 
@@ -110,6 +111,22 @@ class TestDockerV1Demo(unittest.TestCase):
         self.assertFalse(data.get("gmail_connected"))
         self.assertIn("session_id", resp.cookies)
         demo_user_id = data["id"]
+
+        # 1b. Sau khi /auth/me tạo phiên, gọi POST /chat dùng được và dữ liệu gắn user_id Demo
+        chat_resp = client.post(
+            "/chat",
+            json={"messages": [{"role": "user", "content": "Gửi email cho Lan báo cáo doanh thu"}]},
+            headers={"X-Requested-With": "XMLHttpRequest", "Origin": "http://localhost:5173"},
+        )
+        self.assertEqual(chat_resp.status_code, 200)
+        chat_data = chat_resp.json()
+        self.assertEqual(chat_data["type"], "confirm_required")
+        demo_action_id = chat_data["pending_action"]["id"]
+
+        demo_pending = client.get("/actions/pending").json().get("actions", [])
+        self.assertIn(demo_action_id, [a["id"] for a in demo_pending])
+        demo_action_db = confirm_service.get_action(demo_action_id, user_id=demo_user_id)
+        self.assertEqual(demo_action_db["user_id"], demo_user_id)
 
         # 2. Kiểm tra cô lập dữ liệu theo user_id trong chế độ demo
         # Tạo người dùng User B khác trong DB
@@ -261,3 +278,36 @@ class TestDockerV1Demo(unittest.TestCase):
         results = retriever.retrieve("quy chế văn phòng")
         self.assertGreaterEqual(len(results), 1)
         self.assertIn("Quy chế văn phòng", results[0]["section"])
+
+    # -------------------------------------------------------------------------
+    # TEST 7: demo: /auth/google/login và /auth/google/callback chuyển hướng, không 500
+    # -------------------------------------------------------------------------
+    def test_7_demo_mode_google_login_and_callback_redirect(self):
+        os.environ["AUTH_MODE"] = "demo"
+        os.environ["APP_BASE_URL"] = "http://localhost:5173"
+        client = TestClient(app)
+
+        resp_login = client.get("/auth/google/login", follow_redirects=False)
+        self.assertEqual(resp_login.status_code, 302)
+        self.assertEqual(resp_login.headers.get("location"), "http://localhost:5173/")
+
+        resp_cb = client.get("/auth/google/callback", follow_redirects=False)
+        self.assertEqual(resp_cb.status_code, 302)
+        self.assertEqual(resp_cb.headers.get("location"), "http://localhost:5173/")
+
+    # -------------------------------------------------------------------------
+    # TEST 8: google thiếu file client: redirect ?error=no_client_config, không 500
+    # -------------------------------------------------------------------------
+    def test_8_google_mode_missing_client_redirects_no_client_config(self):
+        os.environ["AUTH_MODE"] = "google"
+        os.environ["APP_BASE_URL"] = "http://localhost:5173"
+        missing_file = os.path.join(self.temp_dir.name, "nonexistent_web_client_secret.json")
+        os.environ["GOOGLE_WEB_CLIENT_FILE"] = missing_file
+
+        client = TestClient(app)
+        with self.assertLogs("app.auth.router", level="ERROR") as cm:
+            resp = client.get("/auth/google/login", follow_redirects=False)
+
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.headers.get("location"), "http://localhost:5173/?error=no_client_config")
+        self.assertTrue(any("GOOGLE_WEB_CLIENT_FILE" in msg for msg in cm.output))

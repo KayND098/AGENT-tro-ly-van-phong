@@ -266,6 +266,9 @@ def google_callback(
     - purpose == 'connect_gmail': Cấp quyền Gmail cho tài khoản hiện tại, lưu token vào DB.
     """
     base = get_app_base_url()
+    if is_demo_mode():
+        return RedirectResponse(url=f"{base}/", status_code=302)
+
     secure = base.startswith("https")
     session_days = get_session_days()
 
@@ -479,7 +482,8 @@ def me(
         if not session_id or not get_session_user(session_id):
             session_days = get_session_days()
             token = create_session(user_id=user["id"], session_days=session_days)
-            _set_session_cookie(response, token, session_days, secure=False)
+            secure = get_app_base_url().startswith("https")
+            _set_session_cookie(response, token, session_days, secure=secure)
         return {
             "id": user["id"],
             "email": user["email"],
