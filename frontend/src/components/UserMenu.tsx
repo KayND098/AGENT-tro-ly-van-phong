@@ -86,47 +86,53 @@ export const UserMenu = ({
 
           {/* Gmail connection section */}
           <div style={{ padding: '8px 0', borderBottom: '1px solid var(--md-outline-variant)' }}>
-            {user?.demo_mode ? (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '6px 16px',
-                fontSize: '12px',
-                color: 'var(--md-on-surface-variant)',
-              }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>info</span>
-                <span>Chế độ demo (không kết nối Gmail)</span>
-              </div>
-            ) : user?.gmail_connected ? (
-              <>
+            {user?.demo_mode || user?.gmail?.status === undefined && !user?.gmail_connected ? (
+              user?.demo_mode ? (
                 <div style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
                   padding: '6px 16px',
                   fontSize: '12px',
-                  color: 'var(--md-success, #1e8e3e)',
-                  fontWeight: 500,
+                  color: 'var(--md-on-surface-variant)',
                 }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>check_circle</span>
-                  <span>Đã kết nối Gmail</span>
+                  <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>info</span>
+                  <span>Chế độ demo (không kết nối Gmail)</span>
                 </div>
+              ) : (
                 <div
                   role="button"
                   tabIndex={0}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onDisconnectGmail?.();
-                  }}
+                  onClick={() => { setMenuOpen(false); onConnectGmail?.(); }}
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    padding: '8px 16px',
-                    fontSize: '13px',
-                    color: 'var(--md-on-surface-variant)',
-                    cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 16px',
+                    fontSize: '13px', color: 'var(--md-primary)', fontWeight: 500, cursor: 'pointer',
+                    transition: 'background var(--transition-fast)',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--md-surface-container-high)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>mail</span>
+                  <span>Kết nối Gmail</span>
+                </div>
+              )
+            ) : user?.gmail?.status === 'connected' ? (
+              <>
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 16px',
+                  fontSize: '12px', color: 'var(--md-success, #1e8e3e)', fontWeight: 500,
+                }}>
+                  <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>check_circle</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {user.gmail?.email ?? 'Đã kết nối Gmail'}
+                  </span>
+                </div>
+                <div
+                  role="button" tabIndex={0}
+                  onClick={() => { setMenuOpen(false); onDisconnectGmail?.(); }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 16px',
+                    fontSize: '13px', color: 'var(--md-on-surface-variant)', cursor: 'pointer',
                     transition: 'background var(--transition-fast)',
                   }}
                   onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--md-surface-container-high)')}
@@ -136,23 +142,37 @@ export const UserMenu = ({
                   <span>Ngắt kết nối Gmail</span>
                 </div>
               </>
+            ) : user?.gmail?.status === 'expired' ? (
+              <>
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 16px',
+                  fontSize: '12px', color: 'var(--md-error)', fontWeight: 500,
+                }}>
+                  <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>warning</span>
+                  <span>Kết nối Gmail hết hạn</span>
+                </div>
+                <div
+                  role="button" tabIndex={0}
+                  onClick={() => { setMenuOpen(false); onConnectGmail?.(); }}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 16px',
+                    fontSize: '13px', color: 'var(--md-primary)', fontWeight: 500, cursor: 'pointer',
+                    transition: 'background var(--transition-fast)',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--md-surface-container-high)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>refresh</span>
+                  <span>Kết nối lại Gmail</span>
+                </div>
+              </>
             ) : (
               <div
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setMenuOpen(false);
-                  onConnectGmail?.();
-                }}
+                role="button" tabIndex={0}
+                onClick={() => { setMenuOpen(false); onConnectGmail?.(); }}
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '8px 16px',
-                  fontSize: '13px',
-                  color: 'var(--md-primary)',
-                  fontWeight: 500,
-                  cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 16px',
+                  fontSize: '13px', color: 'var(--md-primary)', fontWeight: 500, cursor: 'pointer',
                   transition: 'background var(--transition-fast)',
                 }}
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--md-surface-container-high)')}

@@ -1,11 +1,18 @@
 export type Role = 'user' | 'assistant' | 'system';
 
+export interface GmailStatus {
+  connected: boolean;
+  email?: string | null;
+  status: 'connected' | 'expired' | 'not_connected';
+}
+
 export interface User {
   id: number;
   email: string;
   name: string;
   picture?: string | null;
   gmail_connected?: boolean;
+  gmail?: GmailStatus;
   demo_mode?: boolean;
 }
 

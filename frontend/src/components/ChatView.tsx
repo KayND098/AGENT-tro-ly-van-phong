@@ -11,6 +11,7 @@ interface ChatViewProps {
   onApprove: (actionId: string, editedArgs?: Record<string, any>) => Promise<void>;
   onReject: (actionId: string) => Promise<void>;
   onEditPlaceholder: () => void;
+  onConnectGmail?: () => void;
 }
 
 export const ChatView = ({
@@ -20,6 +21,7 @@ export const ChatView = ({
   onApprove,
   onReject,
   onEditPlaceholder,
+  onConnectGmail,
 }: ChatViewProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -29,6 +31,50 @@ export const ChatView = ({
 
   const renderToolResult = (msg: ChatMessage) => {
     if (!msg.result) return null;
+
+    // Gmail chưa kết nối: hiện nút kết nối
+    if (msg.result?.error === 'gmail_not_connected') {
+      return (
+        <div style={{
+          marginTop: '8px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          padding: '10px 14px',
+          backgroundColor: 'var(--md-surface-container)',
+          border: '1px solid var(--md-outline-variant)',
+          borderRadius: 'var(--radius-md)',
+          fontSize: '13px',
+          color: 'var(--md-on-surface-variant)',
+        }}>
+          <span className="material-symbols-outlined" style={{ fontSize: '18px', color: 'var(--md-primary)' }}>mail</span>
+          <span style={{ flex: 1 }}>Tài khoản này chưa kết nối Gmail.</span>
+          <button
+            onClick={() => onConnectGmail?.()}
+            aria-label="Kết nối Gmail"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 14px',
+              borderRadius: 'var(--radius-full)',
+              border: '1px solid var(--md-primary)',
+              backgroundColor: 'transparent',
+              color: 'var(--md-primary)',
+              fontSize: '13px',
+              fontWeight: 500,
+              cursor: 'pointer',
+              transition: 'background var(--transition-fast)',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--md-primary-container)')}
+            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>link</span>
+            Kết nối Gmail
+          </button>
+        </div>
+      );
+    }
 
     if (msg.tool_name === 'search_email' && msg.result.emails) {
       return (

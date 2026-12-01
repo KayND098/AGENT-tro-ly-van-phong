@@ -7,6 +7,7 @@ import { PendingListView } from './components/PendingListView';
 import { AuditLogView } from './components/AuditLogView';
 import { SnackbarContainer } from './components/Snackbar';
 import { LoginPage } from './components/LoginPage';
+import { GmailSettingsCard } from './components/GmailSettingsCard';
 import './theme.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '';
@@ -59,22 +60,24 @@ export function App() {
     const err = params.get('error') || params.get('auth_error');
     if (err) {
       const errorMap: Record<string, string> = {
-        email_mismatch: 'Email Google kết nối không khớp với tài khoản đang đăng nhập.',
-        connect_failed: 'Kết nối Gmail thất bại. Vui lòng thử lại.',
+        email_mismatch: 'Email Gmail không khớp tài khoản đang đăng nhập.',
+        scope_changed: 'Bạn chưa cấp quyền đọc thư.',
+        state_invalid: 'Phiên kết nối hết hạn, thử lại.',
+        state_expired: 'Phiên kết nối hết hạn, thử lại.',
+        invalid_state: 'Phiên kết nối hết hạn, thử lại.',
+        no_client_config: 'Ứng dụng chưa cấu hình Google.',
+        demo_mode_no_gmail: 'Chế độ demo không hỗ trợ kết nối Gmail.',
+        connect_failed: 'Kết nối thất bại, thử lại.',
         not_allowed: 'Tài khoản của bạn không nằm trong danh sách được cấp quyền thử nghiệm.',
         login_failed: 'Đăng nhập Google thất bại. Vui lòng thử lại.',
-        invalid_state: 'Yêu cầu xác thực không hợp lệ hoặc đã hết hạn.',
-        state_invalid: 'Yêu cầu xác thực không hợp lệ hoặc đã hết hạn.',
-        state_expired: 'Yêu cầu xác thực đã hết hạn.',
         nonce_mismatch: 'Xác thực không thành công (nonce không khớp).',
         no_code: 'Không nhận được mã xác thực từ Google.',
         code_missing: 'Không nhận được mã xác thực từ Google.',
-        no_client_config: 'Hệ thống chưa cấu hình Google OAuth Client Secret.',
-        demo_mode_no_gmail: 'Chế độ demo không hỗ trợ kết nối Gmail.',
-        auth_failed: 'Xác thực Google thất bại. Vui lòng thử lại.',
+        auth_failed: 'Kết nối thất bại, thử lại.',
       };
-      setAuthError(errorMap[err] || `Xác thực thất bại (${err}).`);
-      showSnackbar(errorMap[err] || `Có lỗi xảy ra (${err}).`, 'error');
+      const friendlyMsg = errorMap[err] || 'Kết nối thất bại, thử lại.';
+      setAuthError(friendlyMsg);
+      showSnackbar(friendlyMsg, 'error');
       window.history.replaceState({}, '', window.location.pathname);
     }
 
@@ -137,8 +140,22 @@ export function App() {
     showSnackbar('Đã đăng xuất thành công.', 'info');
   };
 
-  const handleConnectGmail = () => {
-    window.location.href = `${API_BASE_URL}/auth/google/connect-gmail`;
+  const handleConnectGmail = async () => {
+    try {
+      const res = await apiCall('/auth/google/connect-gmail', {
+        method: 'POST',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.auth_url) {
+        window.location.href = data.auth_url;
+        return;
+      }
+      showSnackbar(data.message || 'Không thể khởi tạo kết nối Gmail.', 'error');
+    } catch (e: any) {
+      if (e?.message !== '401_UNAUTHORIZED') {
+        showSnackbar('Không thể kết nối đến máy chủ.', 'error');
+      }
+    }
   };
 
   const handleDisconnectGmail = async () => {
@@ -147,7 +164,7 @@ export function App() {
         method: 'POST',
       });
       if (res.ok) {
-        setUser((prev) => (prev ? { ...prev, gmail_connected: false } : null));
+        await checkAuth();
         showSnackbar('Đã ngắt kết nối Gmail thành công.', 'info');
       } else {
         const data = await res.json().catch(() => ({}));
@@ -353,6 +370,7 @@ export function App() {
               onApprove={handleApprove}
               onReject={handleReject}
               onEditPlaceholder={() => showSnackbar('Chức năng đang phát triển', 'warning')}
+              onConnectGmail={handleConnectGmail}
             />
           )}
           {activeTab === 'pending' && (
@@ -366,9 +384,12 @@ export function App() {
           )}
           {activeTab === 'audit' && <AuditLogView apiUrl={API_BASE_URL} />}
           {activeTab === 'settings' && (
-            <div style={{ padding: '32px', textAlign: 'center', color: 'var(--md-on-surface-variant)' }}>
-              <h3>Cài đặt hệ thống</h3>
-              <p style={{ marginTop: '8px' }}>Chức năng cài đặt tài khoản và quyền hạn (RBAC) đang được phát triển.</p>
+            <div style={{ padding: '24px 16px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <GmailSettingsCard
+                user={user}
+                onConnectGmail={handleConnectGmail}
+                onDisconnectGmail={handleDisconnectGmail}
+              />
             </div>
           )}
         </main>

@@ -194,23 +194,20 @@ def google_login():
         return RedirectResponse(url=f"{base}/?error=login_failed", status_code=302)
 
 
-@router.get("/google/connect-gmail")
-def connect_gmail(user=Depends(require_user)):
+def _build_connect_gmail_url(user: dict) -> tuple[Optional[str], Optional[str]]:
     """
-    Tạo URL cấp quyền bổ sung (Incremental Authorization) để đọc Gmail.
-    Scope: IDENTITY_SCOPES + https://www.googleapis.com/auth/gmail.readonly.
-    Lưu state kèm purpose='connect_gmail' và user_id.
-    Ở chế độ demo, từ chối và chuyển hướng về trang chủ.
+    Tạo URL cấp quyền bổ sung Gmail (Incremental Authorization) cho user.
+    Trả về (auth_url, error_code).
     """
-    base = get_app_base_url()
     if is_demo_mode():
-        return RedirectResponse(url=f"{base}/?error=demo_mode_no_gmail", status_code=302)
+        return None, "demo_mode_no_gmail"
 
     client_file = get_web_client_file()
     if not client_file.exists():
         logger.exception("GOOGLE_WEB_CLIENT_FILE không tồn tại tại %s — Connect Gmail không khả dụng.", client_file, exc_info=False)
-        return RedirectResponse(url=f"{base}/?error=no_client_config", status_code=302)
+        return None, "no_client_config"
 
+    base = get_app_base_url()
     try:
         from google_auth_oauthlib.flow import Flow
 
@@ -246,11 +243,36 @@ def connect_gmail(user=Depends(require_user)):
             purpose="connect_gmail",
             user_id=user["id"],
         )
-        return RedirectResponse(url=auth_url, status_code=302)
+        return auth_url, None
     except Exception as exc:
         sanitized = _sanitize_oauth_log(str(exc))
         logger.exception("Lỗi khi tạo URL kết nối Gmail [%s]: %s", type(exc).__name__, sanitized, exc_info=False)
-        return RedirectResponse(url=f"{base}/?error=connect_failed", status_code=302)
+        return None, "connect_failed"
+
+
+@router.get("/google/connect-gmail")
+def connect_gmail(user=Depends(require_user)):
+    """
+    Tạo URL cấp quyền bổ sung (Incremental Authorization) để đọc Gmail (GET redirect).
+    """
+    base = get_app_base_url()
+    auth_url, err = _build_connect_gmail_url(user)
+    if err:
+        return RedirectResponse(url=f"{base}/?error={err}", status_code=302)
+    return RedirectResponse(url=auth_url, status_code=302)
+
+
+@router.post("/google/connect-gmail")
+def connect_gmail_post(request: Request, user=Depends(require_user)):
+    """
+    Tạo URL cấp quyền bổ sung Gmail qua POST (yêu cầu CSRF) và trả về JSON {auth_url}.
+    """
+    _check_csrf(request)
+    auth_url, err = _build_connect_gmail_url(user)
+    if err:
+        status_code = 400 if err == "demo_mode_no_gmail" else 500
+        return JSONResponse(content={"error": err}, status_code=status_code)
+    return JSONResponse(content={"auth_url": auth_url})
 
 
 @router.get("/google/callback")
@@ -441,6 +463,11 @@ def disconnect_gmail(request: Request, user=Depends(require_user)):
     2. Xóa dòng lưu trữ token trong DB SQLite.
     """
     _check_csrf(request)
+    if is_demo_mode():
+        return JSONResponse(
+            content={"success": False, "error": "demo_mode_no_gmail", "message": "Chế độ demo không hỗ trợ kết nối Gmail."},
+            status_code=400,
+        )
     token_row = get_user_google_token(user["id"])
     if token_row:
         token_to_revoke = token_row.get("refresh_token") or token_row.get("access_token")
@@ -490,16 +517,49 @@ def me(
             "name": user["name"],
             "picture": user.get("picture"),
             "gmail_connected": False,
+            "gmail": {
+                "connected": False,
+                "email": None,
+                "status": "not_connected",
+            },
             "demo_mode": True,
         }
 
     token_row = get_user_google_token(user["id"])
+    gmail_status = "not_connected"
+    gmail_connected = False
+    gmail_email = None
+    if token_row and token_row.get("access_token"):
+        gmail_email = user.get("email")
+        expiry_raw = token_row.get("expiry")
+        is_expired = False
+        if expiry_raw:
+            try:
+                exp_dt = datetime.fromisoformat(expiry_raw)
+                if exp_dt.tzinfo is None:
+                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                if datetime.now(timezone.utc) > exp_dt and not token_row.get("refresh_token"):
+                    is_expired = True
+            except Exception:
+                pass
+        if is_expired:
+            gmail_status = "expired"
+            gmail_connected = False
+        else:
+            gmail_status = "connected"
+            gmail_connected = True
+
     return {
         "id": user["id"],
         "email": user["email"],
         "name": user["name"],
         "picture": user.get("picture"),
-        "gmail_connected": token_row is not None and bool(token_row.get("access_token")),
+        "gmail_connected": gmail_connected,
+        "gmail": {
+            "connected": gmail_connected,
+            "email": gmail_email,
+            "status": gmail_status,
+        },
         "demo_mode": False,
     }
 

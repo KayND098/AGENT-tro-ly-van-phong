@@ -206,6 +206,17 @@ Tài liệu bàn giao nhanh trạng thái hiện tại của dự án để ti�
     - `backend/app/auth/router.py`: `GET /auth/google/callback` chuyển hướng về `APP_BASE_URL/` khi `AUTH_MODE=demo`; `GET /auth/me` đặt cookie `secure` theo `APP_BASE_URL.startswith("https")`.
     - `frontend/src/App.tsx` & `UserMenu.tsx`: ẩn "Kết nối Gmail" khi `demo_mode=true`, đăng xuất ở chế độ demo chỉ làm mới phiên Demo thay vì chuyển về `LoginPage`, bổ sung thông báo `demo_mode_no_gmail`.
 
+- **Giao Diện Kết Nối Gmail theo Từng Người Dùng (nhánh gmail-ui)**:
+  - **Backend – `GET /auth/me`**: Trả thêm object `gmail: {connected: bool, email: str|null, status: "connected"|"expired"|"not_connected"}`. Token hết hạn nhưng có `refresh_token` → `connected`; không có `refresh_token` → `expired`; demo luôn trả `not_connected`. TUYỆT ĐỐI không trả `access_token` hay `refresh_token`.
+  - **Backend – `POST /auth/google/connect-gmail`**: Endpoint mới (kèm CSRF check) trả `{auth_url: string}` JSON; Frontend tự điều hướng qua `window.location.href`.
+  - **`frontend/src/types.ts`**: Interface `GmailStatus` và trường `gmail?: GmailStatus` trong `User`.
+  - **`GmailSettingsCard.tsx`** (component mới trong tab Cài đặt): 4 trạng thái (demo/not_connected/connected/expired), dialog xác nhận ngắt kết nối, aria-label, dark mode.
+  - **`ChatView.tsx`**: Nhận prop `onConnectGmail?: () => void`; khi message result có `error == 'gmail_not_connected'` hiện nút inline "Kết nối Gmail" styled MD3.
+  - **`UserMenu.tsx`**: Dùng `gmail.status` thay `gmail_connected`; hiển thị đúng 4 trạng thái (demo/not_connected/connected/expired).
+  - **`App.tsx`**: `handleConnectGmail` → `POST /auth/google/connect-gmail` → `{auth_url}` → `window.location.href`; URL param `?gmail_connected=1` / `?error=<code>` → snackbar tiếng Việt + `history.replaceState`.
+  - **`backend/tests/test_gmail_me_fields.py`** (6 tests mới, mock, không gọi mạng): `gmail` đúng khi không có token / token hợp lệ / hết hạn / có refresh / demo / 2 user cô lập; không lộ token.
+  - **Tổng: 100/100 tests pass**, `python -m compileall -q backend/app` sạch, `npm run build` pass.
+
 ---
 
 ## 2. CHƯA LÀM (VIỆC CÒN NỢ)
@@ -239,7 +250,7 @@ python -m uvicorn app.main:app --reload --port 8000
 cd frontend
 npm.cmd run dev
 
-# 4. Kiểm thử Backend (87 tests)
+# 4. Kiểm thử Backend (100 tests)
 python -m pytest backend/tests -v
 
 # 5. Kiểm thử Frontend Build

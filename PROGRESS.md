@@ -1,6 +1,6 @@
 # PROGRESS.md - Tiến Độ Dự Án Trợ Lý Văn Phòng AI
 
-## Trạng Thái Hiện Tại: Hoàn thành sửa Chế độ Demo Docker & kiểm thử toàn diện (89/89 tests pass, compileall sạch, Frontend build pass)
+## Trạng Thái Hiện Tại: Hoàn thành Giao Diện Kết Nối Gmail theo Người Dùng (100/100 tests pass, compileall sạch, npm build pass)
 
 - [x] Tạo `AGENTS.md` (luật hệ thống, phân quyền rủi ro tool)
 - [x] Tạo `docs/SKELETON_SPEC.md`
@@ -245,6 +245,22 @@
   - [x] `GET /auth/me` khi `AUTH_MODE=demo` cấp session cookie với cờ `secure` theo `APP_BASE_URL` (không đặt `Secure` khi `http`).
   - [x] Frontend (`App.tsx`, `UserMenu.tsx`): ở chế độ demo không hiển thị nút "Kết nối Gmail", đăng xuất chỉ làm mới phiên Demo (không đưa về `LoginPage` / `/auth/google/login`), bổ sung thông báo lỗi `demo_mode_no_gmail` và giữ `no_client_config`.
   - [x] Bổ sung test trong `test_docker_v1_demo.py` (8 tests) và đồng bộ test cũ (`test_multiuser_gmail.py`, `test_multiuser_isolation.py`): tổng **89/89 tests pass**, `python -m compileall -q backend/app` sạch, `npm run build` pass.
+- [x] **Rà soát luồng kết nối Gmail theo người dùng (`docker-demo-wip`)**:
+  - [x] Xác nhận mã hóa Fernet (`crypto.py`, `db_auth.py`), không lưu `client_secret` + migration bỏ cột cũ, kiểm tra scope `gmail.readonly` / `email_mismatch` / `session_mismatch`, `disconnect_gmail` revoke + xóa DB, `/auth/me` không lộ token, `search_email` trả `gmail_not_connected` khi lỗi.
+  - [x] Bổ sung chặn `is_demo_mode()` trong `POST /auth/google/disconnect-gmail` (`router.py`).
+  - [x] Bổ sung `test_8`..`test_12` trong `test_multiuser_gmail.py` kiểm tra toàn bộ 7 mục (gồm kiểm tra raw SQLite không chứa token gốc và `client_secret`): tổng **94/94 tests pass**, `python -m compileall -q backend/app` sạch.
+
+- [x] **Giao diện kết nối Gmail theo từng người dùng (nhánh gmail-ui)**:
+  - [x] `GET /auth/me` trả thêm trường `gmail: {connected, email, status}` (status ∈ {"connected","expired","not_connected"}); KHÔNG BAO GIỜ trả `access_token` hay `refresh_token`; demo luôn trả `not_connected`.
+  - [x] `POST /auth/google/connect-gmail` endpoint mới trả `{auth_url}` JSON (kèm CSRF check); không redirect ngay từ backend.
+  - [x] `GmailSettingsCard.tsx`: thẻ 4 trạng thái (demo/not_connected/connected/expired), dialog xác nhận ngắt kết nối, aria-label, dark mode, dòng chú thích quyền + chế độ thử nghiệm.
+  - [x] `ChatView.tsx`: nhận prop `onConnectGmail`; khi tool trả `error == 'gmail_not_connected'` hiện nút inline "Kết nối Gmail".
+  - [x] `UserMenu.tsx`: dùng `gmail.status` thay `gmail_connected`; hiển thị đúng 4 trạng thái (demo/not_connected/connected/expired), trong đó expired hiện "Kết nối lại" và email khi connected.
+  - [x] `App.tsx`: `handleConnectGmail` gọi `POST /auth/google/connect-gmail` lấy `auth_url` rồi `window.location.href`; `handleDisconnectGmail` gọi POST rồi `checkAuth()` tải lại trạng thái đầy đủ.
+  - [x] Xử lý `?gmail_connected=1` và `?error=<code>` khi quay về từ Google: snackbar tiếng Việt, tải lại trạng thái, xóa param khỏi URL (`history.replaceState`).
+  - [x] `types.ts`: thêm interface `GmailStatus` và trường `gmail?: GmailStatus` vào `User`.
+  - [x] `backend/tests/test_gmail_me_fields.py`: 6 test mới (mock, không gọi mạng thật) kiểm tra `gmail` trong `/auth/me` — không có token, token hợp lệ, hết hạn, có refresh, demo, 2 user cô lập; không lộ token trong phản hồi.
+  - [x] **Tổng: 100/100 tests pass**, `compileall` sạch, `npm run build` pass.
 
 ---
 
