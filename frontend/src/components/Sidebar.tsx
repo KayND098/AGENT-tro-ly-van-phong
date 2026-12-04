@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
-import { TabType } from '../types';
+import { ConversationSummary, TabType } from '../types';
+import { ConversationList } from './ConversationList';
+import { AppIcon, IconName } from './AppIcon';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -9,6 +11,11 @@ interface SidebarProps {
   onSelectTab: (tab: TabType) => void;
   onNewChat: () => void;
   pendingCount: number;
+  conversations: ConversationSummary[];
+  activeConversationId: string | null;
+  onSelectConversation: (id: string) => void;
+  onRenameConversation: (id: string, title: string) => Promise<void>;
+  onDeleteConversation: (id: string) => Promise<void>;
 }
 
 export const Sidebar = ({
@@ -19,6 +26,11 @@ export const Sidebar = ({
   onSelectTab,
   onNewChat,
   pendingCount,
+  conversations,
+  activeConversationId,
+  onSelectConversation,
+  onRenameConversation,
+  onDeleteConversation,
 }: SidebarProps) => {
   // Đóng drawer khi nhấn phím Esc
   useEffect(() => {
@@ -31,11 +43,12 @@ export const Sidebar = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMobile, isOpen, onCloseMobile]);
 
-  const navItems = [
-    { id: 'chat' as TabType, label: 'Trò chuyện', icon: 'chat' },
-    { id: 'pending' as TabType, label: 'Cần xác nhận', icon: 'notification_important', badge: pendingCount },
-    { id: 'audit' as TabType, label: 'Nhật ký hoạt động', icon: 'history' },
-    { id: 'settings' as TabType, label: 'Cài đặt', icon: 'settings' },
+  const navItems: { id: TabType; label: string; icon: IconName; badge?: number }[] = [
+    { id: 'chat', label: 'Trò chuyện', icon: 'chat' },
+    { id: 'pending', label: 'Cần xác nhận', icon: 'bell', badge: pendingCount },
+    { id: 'documents', label: 'Tài liệu nội bộ', icon: 'folder' },
+    { id: 'audit', label: 'Nhật ký hoạt động', icon: 'history' },
+    { id: 'settings', label: 'Cài đặt', icon: 'settings' },
   ];
 
   const sidebarContent = (
@@ -51,43 +64,39 @@ export const Sidebar = ({
       transition: 'width var(--transition-normal)',
       overflowX: 'hidden',
     }}>
-      {/* Nút '+ Cuộc trò chuyện mới' kiểu Google MD3 Extended FAB */}
+      {/* Nút '+ Cuộc trò chuyện mới' tối giản kiểu doanh nghiệp */}
       <button
         onClick={onNewChat}
         aria-label="Tạo cuộc trò chuyện mới"
         style={{
-          height: '48px',
-          borderRadius: 'var(--radius-xl)',
-          backgroundColor: 'var(--md-primary-container)',
-          color: 'var(--md-on-primary-container)',
+          height: '42px',
+          borderRadius: 'var(--radius-md)',
+          backgroundColor: 'var(--md-primary)',
+          color: 'var(--md-on-primary)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: isOpen ? 'flex-start' : 'center',
-          gap: '12px',
-          padding: isOpen ? '0 20px' : '0',
-          fontWeight: 500,
-          fontSize: '14px',
+          gap: '10px',
+          padding: isOpen ? '0 14px' : '0',
+          fontWeight: 600,
+          fontSize: '13.5px',
           boxShadow: 'var(--elevation-1)',
-          marginBottom: '8px',
+          marginBottom: '6px',
           transition: 'all var(--transition-fast)',
         }}
         onMouseEnter={(e) => {
-          e.currentTarget.style.boxShadow = 'var(--elevation-2)';
-          e.currentTarget.style.backgroundColor = 'var(--md-primary)';
-          e.currentTarget.style.color = 'var(--md-on-primary)';
+          e.currentTarget.style.opacity = '0.92';
         }}
         onMouseLeave={(e) => {
-          e.currentTarget.style.boxShadow = 'var(--elevation-1)';
-          e.currentTarget.style.backgroundColor = 'var(--md-primary-container)';
-          e.currentTarget.style.color = 'var(--md-on-primary-container)';
+          e.currentTarget.style.opacity = '1';
         }}
       >
-        <span className="material-symbols-outlined">add</span>
+        <AppIcon name="plus" size={18} />
         {isOpen && <span>Cuộc trò chuyện mới</span>}
       </button>
 
       {/* Danh sách các mục điều hướng */}
-      <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
+      <nav style={{ display: 'flex', flexDirection: 'column', gap: '2px', flexShrink: 0 }}>
         {navItems.map((item) => {
           const isActive = activeTab === item.id;
           return (
@@ -99,31 +108,29 @@ export const Sidebar = ({
               }}
               aria-label={item.label}
               style={{
-                height: '44px',
-                borderRadius: 'var(--radius-xl)',
+                height: '40px',
+                borderRadius: 'var(--radius-md)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: isOpen ? 'flex-start' : 'center',
-                gap: '14px',
-                padding: isOpen ? '0 16px' : '0',
+                gap: '12px',
+                padding: isOpen ? '0 12px' : '0',
                 backgroundColor: isActive ? 'var(--md-primary-container)' : 'transparent',
                 color: isActive ? 'var(--md-on-primary-container)' : 'var(--md-on-surface-variant)',
                 fontWeight: isActive ? 600 : 500,
-                fontSize: '14px',
+                fontSize: '13.5px',
                 position: 'relative',
                 transition: 'background var(--transition-fast)',
               }}
               onMouseEnter={(e) => {
-                if (!isActive) e.currentTarget.style.backgroundColor = 'var(--md-surface-container-high)';
+                if (!isActive) e.currentTarget.style.backgroundColor = 'var(--md-surface-container-low)';
               }}
               onMouseLeave={(e) => {
                 if (!isActive) e.currentTarget.style.backgroundColor = 'transparent';
               }}
             >
-              <span className={`material-symbols-outlined ${isActive ? 'fill' : ''}`}>
-                {item.icon}
-              </span>
-              {isOpen && <span style={{ flex: 1, textAlign: 'left' }}>{item.label}</span>}
+              <AppIcon name={item.icon} size={18} />
+              {isOpen && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap' }}>{item.label}</span>}
               {/* Badge số lượng đang chờ */}
               {item.badge !== undefined && item.badge > 0 && (
                 <span style={{
@@ -142,6 +149,20 @@ export const Sidebar = ({
           );
         })}
       </nav>
+
+      {/* Lịch sử cuộc trò chuyện bền vững */}
+      {isOpen && (
+        <ConversationList
+          conversations={conversations}
+          activeId={activeConversationId}
+          onSelect={(id) => {
+            onSelectConversation(id);
+            if (isMobile) onCloseMobile();
+          }}
+          onRename={onRenameConversation}
+          onDelete={onDeleteConversation}
+        />
+      )}
     </aside>
   );
 

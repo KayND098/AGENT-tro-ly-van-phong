@@ -64,6 +64,33 @@ def init_db(db_path: Optional[str] = None) -> None:
             );
         """)
 
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS conversations (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+        """)
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                msg_type TEXT,
+                tool_name TEXT,
+                risk_level TEXT,
+                result TEXT,
+                pending_action_id TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+            );
+        """)
+
         # Migration idempotent cho DB đã tồn tại: thêm cột user_id nếu chưa có
         cursor.execute("PRAGMA table_info(pending_actions)")
         pending_cols = [row["name"] for row in cursor.fetchall()]
@@ -79,6 +106,9 @@ def init_db(db_path: Optional[str] = None) -> None:
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_pending_user_id ON pending_actions(user_id);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_action_id ON audit_log(action_id);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_user_id ON audit_log(user_id);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_conversations_user_updated ON conversations(user_id, updated_at);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_chat_messages_conv_created ON chat_messages(conversation_id, created_at);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_chat_messages_user ON chat_messages(user_id);")
         conn.commit()
 
 def record_audit_log(

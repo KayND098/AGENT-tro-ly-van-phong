@@ -80,3 +80,6 @@ Tài liệu này là luật chung và tiêu chuẩn kiến trúc cho toàn bộ 
   - UI tối giản, trực quan, hỗ trợ thẻ xác nhận riêng biệt với màu sắc cảnh báo rõ ràng.
 - **Testing**:
   - Đảm bảo 100% các case xác nhận bảo mật được test: không chạy khi chưa duyệt, duyệt đúp chỉ chạy 1 lần, quá hạn 10 phút bị từ chối, và hỗ trợ `edited_args`.
+- **Quy Ước Phiên Bản & Cập Nhật Tài Liệu (Versioning & Handoff)**:
+  - Trước khi đóng gói ứng dụng: `0.x.x`. Sau khi đóng gói Desktop App: bắt đầu từ `1.0.0`.
+  - Sau **mỗi lần cập nhật tính năng mới (`1.x.0`) hoặc bản vá lỗi (`1.x.y`)**, bắt buộc đồng bộ số phiên bản tại `VERSION`, `backend/app/main.py`, `frontend/package.json`, `desktop_app.py`, đồng thời ghi nhận đầy đủ vào `PROGRESS.md` và `HANDOFF.md`.

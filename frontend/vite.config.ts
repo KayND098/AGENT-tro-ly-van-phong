@@ -11,6 +11,7 @@ export default defineConfig({
       '/chat': 'http://127.0.0.1:8000',
       '/actions': 'http://127.0.0.1:8000',
       '/audit': 'http://127.0.0.1:8000',
+      '/documents': 'http://127.0.0.1:8000',
       '/health': 'http://127.0.0.1:8000',
     }
   }

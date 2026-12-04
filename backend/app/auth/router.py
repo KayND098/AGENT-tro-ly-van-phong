@@ -4,6 +4,7 @@ Routes xác thực Google OAuth 2.0 (chỉ scope danh tính: openid, email, prof
 Tuyệt đối không log token, code, state, nonce, cookie hay nội dung thư.
 """
 import logging
+import os
 import re
 import secrets
 from datetime import datetime, timezone
@@ -13,7 +14,14 @@ from fastapi import APIRouter, Cookie, Depends, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from .config import (
+    ALL_WORKSPACE_SCOPES,
+    CALENDAR_EVENTS_SCOPE,
+    DRIVE_READONLY_SCOPE,
+    GMAIL_COMPOSE_SCOPE,
+    GMAIL_READONLY_SCOPE,
+    GMAIL_SEND_SCOPE,
     IDENTITY_SCOPES,
+    SHEETS_SCOPE,
     get_allowed_emails,
     get_app_base_url,
     get_session_days,
@@ -140,12 +148,21 @@ def _check_csrf(request: Request) -> None:
 # Routes
 # ---------------------------------------------------------------------------
 
+_LOGIN_SERVICE_SCOPE_MAP = {
+    "gmail_read": GMAIL_READONLY_SCOPE,
+    "gmail_draft": GMAIL_COMPOSE_SCOPE,
+    "gmail_send": GMAIL_SEND_SCOPE,
+    "calendar": CALENDAR_EVENTS_SCOPE,
+    "sheets": SHEETS_SCOPE,
+    "drive": DRIVE_READONLY_SCOPE,
+}
+
+
 @router.get("/google/login")
-def google_login():
+def google_login(services: str = ""):
     """
     Chuyển hướng người dùng tới Google OAuth consent screen.
-    Tạo state ngẫu nhiên + PKCE + nonce, lưu trong bộ nhớ 10 phút.
-    Ở chế độ demo, chuyển thẳng về trang chủ (không cần Google).
+    Hỗ trợ ?services=gmail_read,calendar,sheets,drive... để cấp quyền chọn lọc ngay lúc đăng nhập.
     """
     if is_demo_mode():
         base = get_app_base_url()
@@ -165,18 +182,27 @@ def google_login():
         base = get_app_base_url()
         redirect_uri = f"{base}/auth/google/callback"
 
+        selected_scopes = []
+        if services:
+            for key in services.split(","):
+                sc = _LOGIN_SERVICE_SCOPE_MAP.get(key.strip().lower())
+                if sc and sc not in selected_scopes:
+                    selected_scopes.append(sc)
+
+        login_scopes = list(IDENTITY_SCOPES) + selected_scopes
+
         flow = Flow.from_client_secrets_file(
             str(client_file),
-            scopes=IDENTITY_SCOPES,
+            scopes=login_scopes,
             redirect_uri=redirect_uri,
         )
 
         auth_url, _ = flow.authorization_url(
             access_type="offline",
-            include_granted_scopes="false",
+            include_granted_scopes="true" if selected_scopes else "false",
             state=state,
             nonce=nonce,
-            prompt="select_account",
+            prompt="select_account consent" if selected_scopes else "select_account",
         )
 
         # Lấy đúng code_verifier mà flow đã sinh lúc tạo authorization URL
@@ -194,7 +220,7 @@ def google_login():
         return RedirectResponse(url=f"{base}/?error=login_failed", status_code=302)
 
 
-def _build_connect_gmail_url(user: dict) -> tuple[Optional[str], Optional[str]]:
+def _build_gmail_auth_url(user: dict, extra_scope: str, purpose: str) -> tuple[Optional[str], Optional[str]]:
     """
     Tạo URL cấp quyền bổ sung Gmail (Incremental Authorization) cho user.
     Trả về (auth_url, error_code).
@@ -204,7 +230,7 @@ def _build_connect_gmail_url(user: dict) -> tuple[Optional[str], Optional[str]]:
 
     client_file = get_web_client_file()
     if not client_file.exists():
-        logger.exception("GOOGLE_WEB_CLIENT_FILE không tồn tại tại %s — Connect Gmail không khả dụng.", client_file, exc_info=False)
+        logger.exception("GOOGLE_WEB_CLIENT_FILE không tồn tại tại %s — Gmail auth không khả dụng.", client_file, exc_info=False)
         return None, "no_client_config"
 
     base = get_app_base_url()
@@ -214,7 +240,7 @@ def _build_connect_gmail_url(user: dict) -> tuple[Optional[str], Optional[str]]:
         nonce = secrets.token_urlsafe(32)
         state = secrets.token_urlsafe(32)
         redirect_uri = f"{base}/auth/google/callback"
-        connect_scopes = list(IDENTITY_SCOPES) + ["https://www.googleapis.com/auth/gmail.readonly"]
+        connect_scopes = list(IDENTITY_SCOPES) + [extra_scope]
 
         flow = Flow.from_client_secrets_file(
             str(client_file),
@@ -240,14 +266,46 @@ def _build_connect_gmail_url(user: dict) -> tuple[Optional[str], Optional[str]]:
             state=state,
             nonce=nonce,
             code_verifier=code_verifier,
-            purpose="connect_gmail",
+            purpose=purpose,
             user_id=user["id"],
         )
         return auth_url, None
     except Exception as exc:
         sanitized = _sanitize_oauth_log(str(exc))
-        logger.exception("Lỗi khi tạo URL kết nối Gmail [%s]: %s", type(exc).__name__, sanitized, exc_info=False)
+        logger.exception("Lỗi khi tạo URL Gmail (%s) [%s]: %s", purpose, type(exc).__name__, sanitized, exc_info=False)
         return None, "connect_failed"
+
+
+# Bảng ánh xạ purpose -> (scope bắt buộc, mã lỗi khi thiếu scope, query param khi thành công)
+_WORKSPACE_PURPOSES = {
+    "connect_gmail": (GMAIL_READONLY_SCOPE, "scope_changed", "gmail_connected=1"),
+    "enable_send": (GMAIL_SEND_SCOPE, "send_scope_missing", "gmail_send_enabled=1"),
+    "enable_drafts": (GMAIL_COMPOSE_SCOPE, "draft_scope_missing", "gmail_drafts_enabled=1"),
+    "connect_calendar": (CALENDAR_EVENTS_SCOPE, "calendar_scope_missing", "calendar_connected=1"),
+    "connect_sheets": (SHEETS_SCOPE, "sheets_scope_missing", "sheets_connected=1"),
+    "connect_drive": (DRIVE_READONLY_SCOPE, "drive_scope_missing", "drive_connected=1"),
+    "connect_workspace": (GMAIL_READONLY_SCOPE, "scope_changed", "workspace_connected=1"),
+}
+
+
+def _build_connect_gmail_url(user: dict) -> tuple[Optional[str], Optional[str]]:
+    return _build_gmail_auth_url(user, GMAIL_READONLY_SCOPE, "connect_gmail")
+
+
+def _build_enable_send_url(user: dict) -> tuple[Optional[str], Optional[str]]:
+    return _build_gmail_auth_url(user, GMAIL_SEND_SCOPE, "enable_send")
+
+
+def _build_enable_drafts_url(user: dict) -> tuple[Optional[str], Optional[str]]:
+    return _build_gmail_auth_url(user, GMAIL_COMPOSE_SCOPE, "enable_drafts")
+
+
+def _build_connect_calendar_url(user: dict) -> tuple[Optional[str], Optional[str]]:
+    return _build_gmail_auth_url(user, CALENDAR_EVENTS_SCOPE, "connect_calendar")
+
+
+def _build_connect_sheets_url(user: dict) -> tuple[Optional[str], Optional[str]]:
+    return _build_gmail_auth_url(user, SHEETS_SCOPE, "connect_sheets")
 
 
 @router.get("/google/connect-gmail")
@@ -273,6 +331,104 @@ def connect_gmail_post(request: Request, user=Depends(require_user)):
         status_code = 400 if err == "demo_mode_no_gmail" else 500
         return JSONResponse(content={"error": err}, status_code=status_code)
     return JSONResponse(content={"auth_url": auth_url})
+
+
+@router.post("/google/enable-send")
+def enable_send_post(request: Request, user=Depends(require_user)):
+    """
+    Tạo URL cấp quyền bổ sung gửi email (gmail.send) qua POST (chống CSRF) và trả về JSON {auth_url}.
+    """
+    _check_csrf(request)
+    auth_url, err = _build_enable_send_url(user)
+    if err:
+        status_code = 400 if err == "demo_mode_no_gmail" else 500
+        return JSONResponse(content={"error": err}, status_code=status_code)
+    return JSONResponse(content={"auth_url": auth_url})
+
+
+@router.post("/google/enable-drafts")
+def enable_drafts_post(request: Request, user=Depends(require_user)):
+    """Tạo URL cấp quyền tạo thư nháp Gmail (gmail.compose) qua POST (chống CSRF)."""
+    _check_csrf(request)
+    auth_url, err = _build_enable_drafts_url(user)
+    if err:
+        status_code = 400 if err == "demo_mode_no_gmail" else 500
+        return JSONResponse(content={"error": err}, status_code=status_code)
+    return JSONResponse(content={"auth_url": auth_url})
+
+
+@router.post("/google/connect-calendar")
+def connect_calendar_post(request: Request, user=Depends(require_user)):
+    """Tạo URL cấp quyền Google Calendar (calendar.events) qua POST (chống CSRF)."""
+    _check_csrf(request)
+    auth_url, err = _build_connect_calendar_url(user)
+    if err:
+        status_code = 400 if err == "demo_mode_no_gmail" else 500
+        return JSONResponse(content={"error": err}, status_code=status_code)
+    return JSONResponse(content={"auth_url": auth_url})
+
+
+@router.post("/google/connect-sheets")
+def connect_sheets_post(request: Request, user=Depends(require_user)):
+    """Tạo URL cấp quyền Google Sheets (spreadsheets) qua POST (chống CSRF)."""
+    _check_csrf(request)
+    auth_url, err = _build_connect_sheets_url(user)
+    if err:
+        status_code = 400 if err == "demo_mode_no_gmail" else 500
+        return JSONResponse(content={"error": err}, status_code=status_code)
+    return JSONResponse(content={"auth_url": auth_url})
+
+
+@router.post("/google/connect-drive")
+def connect_drive_post(request: Request, user=Depends(require_user)):
+    """Tạo URL cấp quyền đọc metadata Google Drive (tìm file & Shared with me) qua POST (chống CSRF)."""
+    _check_csrf(request)
+    auth_url, err = _build_gmail_auth_url(user, DRIVE_READONLY_SCOPE, "connect_drive")
+    if err:
+        status_code = 400 if err == "demo_mode_no_gmail" else 500
+        return JSONResponse(content={"error": err}, status_code=status_code)
+    return JSONResponse(content={"auth_url": auth_url})
+
+
+@router.post("/google/connect-workspace")
+def connect_workspace_all_post(request: Request, user=Depends(require_user)):
+    """Cấp quyền gộp 1 lần cho toàn bộ Google Workspace (Gmail đọc/nháp/gửi, Calendar, Sheets, Drive)."""
+    _check_csrf(request)
+    if is_demo_mode():
+        return JSONResponse(content={"error": "demo_mode_no_gmail"}, status_code=400)
+    client_file = get_web_client_file()
+    if not client_file.exists():
+        return JSONResponse(content={"error": "no_client_config"}, status_code=500)
+    try:
+        from google_auth_oauthlib.flow import Flow
+        base = get_app_base_url()
+        redirect_uri = f"{base}/auth/google/callback"
+        flow = Flow.from_client_secrets_file(
+            str(client_file),
+            scopes=list(IDENTITY_SCOPES) + list(ALL_WORKSPACE_SCOPES),
+            redirect_uri=redirect_uri,
+        )
+        nonce = secrets.token_urlsafe(16)
+        auth_url, state = flow.authorization_url(
+            access_type="offline",
+            include_granted_scopes="true",
+            prompt="consent",
+            login_hint=user.get("email"),
+            nonce=nonce,
+        )
+        code_verifier = getattr(flow, "code_verifier", None)
+        save_state(
+            state=state,
+            nonce=nonce,
+            code_verifier=code_verifier,
+            purpose="connect_workspace",
+            user_id=user.get("id"),
+        )
+        return JSONResponse(content={"auth_url": auth_url})
+    except Exception as exc:
+        sanitized = _sanitize_oauth_log(str(exc))
+        logger.exception("Lỗi tạo URL connect_workspace [%s]: %s", type(exc).__name__, sanitized, exc_info=False)
+        return JSONResponse(content={"error": "connect_failed"}, status_code=500)
 
 
 @router.get("/google/callback")
@@ -323,8 +479,10 @@ def google_callback(
 
         redirect_uri = f"{base}/auth/google/callback"
         flow_scopes = list(IDENTITY_SCOPES)
-        if purpose == "connect_gmail":
-            flow_scopes.append("https://www.googleapis.com/auth/gmail.readonly")
+        if purpose == "connect_workspace":
+            flow_scopes.extend(ALL_WORKSPACE_SCOPES)
+        elif purpose in _WORKSPACE_PURPOSES:
+            flow_scopes.append(_WORKSPACE_PURPOSES[purpose][0])
 
         flow = Flow.from_client_secrets_file(
             str(client_file),
@@ -343,6 +501,9 @@ def google_callback(
         )
 
         # 2. Đổi code lấy token với code_verifier
+        # Cho phép Google trả về tập scope mở rộng khi dùng include_granted_scopes="true"
+        # (chúng ta đã tự kiểm tra scope bắt buộc ngay ở bước sau).
+        os.environ["OAUTHLIB_RELAX_TOKEN_SCOPE"] = "1"
         try:
             flow.fetch_token(code=code, code_verifier=code_verifier)
         except Exception as exc:
@@ -356,10 +517,11 @@ def google_callback(
         # Kiểm tra scope nếu bị thay đổi (chỉ khi scopes là danh sách cụ thể)
         scopes_granted = getattr(credentials, "scopes", None)
         if isinstance(scopes_granted, (list, tuple, set)) and scopes_granted:
-            if purpose == "connect_gmail":
-                if "https://www.googleapis.com/auth/gmail.readonly" not in scopes_granted:
-                    logger.exception("OAuth callback thất bại [scope_changed]: thiếu quyền gmail.readonly.", exc_info=False)
-                    return RedirectResponse(url=f"{base}/?error=scope_changed", status_code=302)
+            if purpose in _WORKSPACE_PURPOSES:
+                req_scope, err_code, _ = _WORKSPACE_PURPOSES[purpose]
+                if req_scope not in scopes_granted:
+                    logger.exception("OAuth callback thất bại [%s]: thiếu quyền %s.", err_code, req_scope, exc_info=False)
+                    return RedirectResponse(url=f"{base}/?error={err_code}", status_code=302)
             else:
                 if not set(IDENTITY_SCOPES).issubset(set(scopes_granted)):
                     logger.exception("OAuth callback thất bại [scope_changed]: scopes cấp không đủ.", exc_info=False)
@@ -389,7 +551,9 @@ def google_callback(
         picture = id_info.get("picture")
 
         # Phân nhánh theo purpose
-        if purpose == "connect_gmail":
+        if purpose in _WORKSPACE_PURPOSES:
+            required_scope, scope_err, success_param = _WORKSPACE_PURPOSES[purpose]
+
             # 1. Kiểm tra phiên đăng nhập hiện tại từ cookie phải khớp user_id trong state
             current_session_user = get_session_user(session_id) if session_id else None
             state_user_id = state_data.get("user_id")
@@ -397,11 +561,15 @@ def google_callback(
                 logger.warning("OAuth callback thất bại [session_mismatch]: phiên đăng nhập hiện tại không khớp user_id trong state.")
                 return RedirectResponse(url=f"{base}/?error=session_mismatch", status_code=302)
 
-            # 2. Kiểm tra scope gmail.readonly
-            if isinstance(scopes_granted, (list, tuple, set)) and scopes_granted:
-                if "https://www.googleapis.com/auth/gmail.readonly" not in scopes_granted:
-                    logger.warning("OAuth callback thất bại [scope_changed]: thiếu quyền gmail.readonly.")
-                    return RedirectResponse(url=f"{base}/?error=scope_changed", status_code=302)
+            # 2. Kiểm tra scope bắt buộc
+            granted_list = (
+                list(scopes_granted)
+                if isinstance(scopes_granted, (list, tuple, set))
+                else (scopes_granted.split() if isinstance(scopes_granted, str) else [])
+            )
+            if granted_list and required_scope not in granted_list:
+                logger.warning("OAuth callback thất bại [%s]: thiếu quyền %s.", scope_err, required_scope)
+                return RedirectResponse(url=f"{base}/?error={scope_err}", status_code=302)
 
             # 3. Kiểm tra email kết nối phải khớp với email của user đang đăng nhập
             if current_session_user["email"].lower().strip() != email_addr:
@@ -409,7 +577,14 @@ def google_callback(
                 return RedirectResponse(url=f"{base}/?error=email_mismatch", status_code=302)
 
             init_auth_tables()
-            scopes_str = " ".join(scopes_granted) if isinstance(scopes_granted, (list, tuple, set)) else str(scopes_granted or " ".join(flow_scopes))
+            # Gộp scope cũ (nếu có) để bảo toàn incremental authorization
+            existing_token = get_user_google_token(current_session_user["id"])
+            existing_scopes = existing_token.get("scopes", "").split() if existing_token else []
+            merged_scopes: list[str] = []
+            for s in existing_scopes + (granted_list or flow_scopes):
+                if s and s not in merged_scopes:
+                    merged_scopes.append(s)
+            scopes_str = " ".join(merged_scopes)
             expiry_str = credentials.expiry.replace(tzinfo=timezone.utc).isoformat() if getattr(credentials, "expiry", None) else None
 
             # 4. Lưu token mã hóa vào DB (TUYỆT ĐỐI KHÔNG lưu client_secret)
@@ -423,8 +598,8 @@ def google_callback(
                     scopes=scopes_str,
                     expiry=expiry_str,
                 )
-                logger.info("Kết nối Gmail thành công cho user_id=%s (%s).", current_session_user["id"], email_addr)
-                return RedirectResponse(url=f"{base}/?gmail_connected=1", status_code=302)
+                logger.info("Cập nhật quyền Gmail (%s) thành công cho user_id=%s.", purpose, current_session_user["id"])
+                return RedirectResponse(url=f"{base}/?{success_param}", status_code=302)
             except Exception as token_err:
                 sanitized = _sanitize_oauth_log(str(token_err))
                 logger.exception("Lỗi khi lưu token mã hóa [%s]: %s", type(token_err).__name__, sanitized, exc_info=False)
@@ -443,6 +618,32 @@ def google_callback(
         # 5. Upsert user và tạo phiên (cho login)
         init_auth_tables()
         user = upsert_user(google_sub=google_sub, email=email_addr, name=name, picture=picture)
+
+        # Nếu người dùng đã tick kết nối các dịch vụ Google Workspace ngay lúc đăng nhập -> lưu token mã hóa luôn
+        granted_set = set(scopes_granted) if isinstance(scopes_granted, (list, tuple, set)) else set()
+        if credentials.token and granted_set.intersection(ALL_WORKSPACE_SCOPES):
+            try:
+                existing_tok = get_user_google_token(user["id"])
+                existing_scopes = set((existing_tok.get("scopes") or "").split()) if existing_tok else set()
+                merged_scopes = existing_scopes | granted_set
+                expiry_str = None
+                if getattr(credentials, "expiry", None):
+                    exp_dt = credentials.expiry
+                    if exp_dt.tzinfo is None:
+                        exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                    expiry_str = exp_dt.isoformat()
+                upsert_user_google_token(
+                    user_id=user["id"],
+                    access_token=credentials.token or "",
+                    refresh_token=getattr(credentials, "refresh_token", None),
+                    token_uri=getattr(credentials, "token_uri", "https://oauth2.googleapis.com/token"),
+                    client_id=client_id,
+                    scopes=" ".join(sorted(merged_scopes)),
+                    expiry=expiry_str,
+                )
+            except Exception as tok_err:
+                logger.warning("Không thể lưu Workspace token lúc đăng nhập: %s", _sanitize_oauth_log(str(tok_err)))
+
         token = create_session(user_id=user["id"], session_days=session_days)
 
         redirect_response = RedirectResponse(url=base, status_code=302)
@@ -521,6 +722,19 @@ def me(
                 "connected": False,
                 "email": None,
                 "status": "not_connected",
+                "can_read": False,
+                "can_send": False,
+                "can_draft": False,
+            },
+            "workspace": {
+                "calendar_connected": False,
+                "sheets_connected": False,
+                "gmail_can_draft": False,
+                "providers": {
+                    "email": "mock",
+                    "calendar": "mock",
+                    "sheets": "mock",
+                },
             },
             "demo_mode": True,
         }
@@ -529,6 +743,12 @@ def me(
     gmail_status = "not_connected"
     gmail_connected = False
     gmail_email = None
+    can_read = False
+    can_send = False
+    can_draft = False
+    calendar_connected = False
+    sheets_connected = False
+    drive_connected = False
     if token_row and token_row.get("access_token"):
         gmail_email = user.get("email")
         expiry_raw = token_row.get("expiry")
@@ -548,6 +768,13 @@ def me(
         else:
             gmail_status = "connected"
             gmail_connected = True
+            granted_scopes = set((token_row.get("scopes") or "").split())
+            can_read = GMAIL_READONLY_SCOPE in granted_scopes
+            can_send = GMAIL_SEND_SCOPE in granted_scopes
+            can_draft = GMAIL_COMPOSE_SCOPE in granted_scopes
+            calendar_connected = CALENDAR_EVENTS_SCOPE in granted_scopes
+            sheets_connected = SHEETS_SCOPE in granted_scopes
+            drive_connected = DRIVE_READONLY_SCOPE in granted_scopes
 
     return {
         "id": user["id"],
@@ -559,6 +786,21 @@ def me(
             "connected": gmail_connected,
             "email": gmail_email,
             "status": gmail_status,
+            "can_read": can_read,
+            "can_send": can_send,
+            "can_draft": can_draft,
+        },
+        "workspace": {
+            "calendar_connected": calendar_connected,
+            "sheets_connected": sheets_connected,
+            "drive_connected": drive_connected,
+            "gmail_can_draft": can_draft,
+            "providers": {
+                "email": os.getenv("EMAIL_PROVIDER", "mock").strip().lower() or "mock",
+                "calendar": os.getenv("CALENDAR_PROVIDER", "mock").strip().lower() or "mock",
+                "sheets": os.getenv("SHEETS_PROVIDER", "mock").strip().lower() or "mock",
+                "drive": os.getenv("DRIVE_PROVIDER", os.getenv("SHEETS_PROVIDER", "mock")).strip().lower() or "mock",
+            },
         },
         "demo_mode": False,
     }

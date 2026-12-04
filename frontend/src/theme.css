@@ -1,86 +1,86 @@
 :root {
-  --font-family: 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  
-  /* MD3 Color Palette - Light Theme */
-  --md-primary: #1a73e8;
+  --font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI', sans-serif;
+
+  /* Calm Formal Ocean-Blue iOS-Inspired Palette - Light Theme */
+  --md-primary: #0f4c81;
   --md-on-primary: #ffffff;
-  --md-primary-container: #d2e3fc;
-  --md-on-primary-container: #0d47a1;
-  
+  --md-primary-container: #e8f2fc;
+  --md-on-primary-container: #0a3b66;
+
   --md-surface: #ffffff;
   --md-surface-container-lowest: #ffffff;
-  --md-surface-container-low: #f8f9fa;
-  --md-surface-container: #f1f3f4;
-  --md-surface-container-high: #e8eaed;
-  --md-surface-container-highest: #dadce0;
-  
-  --md-on-surface: #202124;
-  --md-on-surface-variant: #5f6368;
-  --md-outline: #dadce0;
-  --md-outline-variant: #e8eaed;
-  
-  --md-error: #d93025;
-  --md-error-container: #fce8e6;
-  --md-on-error-container: #c5221f;
-  
-  --md-warning: #e37400;
-  --md-warning-container: #fef7e0;
-  --md-on-warning-container: #b06000;
-  
-  --md-success: #188038;
-  --md-success-container: #e6f4ea;
-  --md-on-success-container: #137333;
-  
-  /* Shapes & Elevations */
-  --radius-xs: 4px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
+  --md-surface-container-low: #f4f7fb;
+  --md-surface-container: #ebf0f6;
+  --md-surface-container-high: #e2eaf3;
+  --md-surface-container-highest: #d5e1ee;
+
+  --md-on-surface: #111c2b;
+  --md-on-surface-variant: #5b6d82;
+  --md-outline: rgba(15, 56, 98, 0.16);
+  --md-outline-variant: rgba(15, 56, 98, 0.09);
+
+  --md-error: #d92d20;
+  --md-error-container: #fef3f2;
+  --md-on-error-container: #b42318;
+
+  --md-warning: #1e4e79;
+  --md-warning-container: #edf4fb;
+  --md-on-warning-container: #163d61;
+
+  --md-success: #0f766e;
+  --md-success-container: #e6f6f4;
+  --md-on-success-container: #0b5d56;
+
+  /* iOS Squircle Shapes & Soft Diffused Elevations */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
   --radius-full: 9999px;
-  
-  --elevation-1: 0 1px 2px 0 rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
-  --elevation-2: 0 1px 2px 0 rgba(60, 64, 67, 0.3), 0 2px 6px 2px rgba(60, 64, 67, 0.15);
-  --elevation-3: 0 4px 8px 3px rgba(60, 64, 67, 0.15), 0 1px 3px 0 rgba(60, 64, 67, 0.3);
-  
-  --focus-ring: 0 0 0 2px var(--md-surface), 0 0 0 4px var(--md-primary);
-  --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-normal: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+  --elevation-1: 0 1px 3px rgba(15, 38, 66, 0.06), 0 1px 2px rgba(15, 38, 66, 0.04);
+  --elevation-2: 0 6px 20px rgba(15, 38, 66, 0.08), 0 2px 6px rgba(15, 38, 66, 0.04);
+  --elevation-3: 0 14px 36px rgba(15, 38, 66, 0.12), 0 4px 12px rgba(15, 38, 66, 0.06);
+
+  --focus-ring: 0 0 0 3px rgba(15, 76, 129, 0.25);
+  --transition-fast: 0.16s cubic-bezier(0.25, 0.1, 0.25, 1);
+  --transition-normal: 0.26s cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 [data-theme="dark"] {
-  --md-primary: #8ab4f8;
-  --md-on-primary: #202124;
-  --md-primary-container: #174ea6;
-  --md-on-primary-container: #d2e3fc;
-  
-  --md-surface: #202124;
-  --md-surface-container-lowest: #1f1f1f;
-  --md-surface-container-low: #28292c;
-  --md-surface-container: #2d2f31;
-  --md-surface-container-high: #35373a;
-  --md-surface-container-highest: #3c4043;
-  
-  --md-on-surface: #e8eaed;
-  --md-on-surface-variant: #9aa0a6;
-  --md-outline: #5f6368;
-  --md-outline-variant: #3c4043;
-  
-  --md-error: #f28b82;
-  --md-error-container: #5c1d1a;
-  --md-on-error-container: #fce8e6;
-  
-  --md-warning: #fdd663;
-  --md-warning-container: #664600;
-  --md-on-warning-container: #fef7e0;
-  
-  --md-success: #81c995;
-  --md-success-container: #0d522c;
-  --md-on-success-container: #e6f4ea;
-  
-  --elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.3);
-  --elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.4);
-  --elevation-3: 0 4px 12px 4px rgba(0, 0, 0, 0.5);
+  --md-primary: #6cb2eb;
+  --md-on-primary: #0b1929;
+  --md-primary-container: #153452;
+  --md-on-primary-container: #d6e9f8;
+
+  --md-surface: #111c2b;
+  --md-surface-container-lowest: #0d1623;
+  --md-surface-container-low: #152233;
+  --md-surface-container: #1b2b40;
+  --md-surface-container-high: #22354e;
+  --md-surface-container-highest: #2b425f;
+
+  --md-on-surface: #e6eef7;
+  --md-on-surface-variant: #9ab0c7;
+  --md-outline: #36506e;
+  --md-outline-variant: #22354d;
+
+  --md-error: #f87171;
+  --md-error-container: #3f1d24;
+  --md-on-error-container: #fecaca;
+
+  --md-warning: #7cc4fa;
+  --md-warning-container: #16304b;
+  --md-on-warning-container: #d6ecfc;
+
+  --md-success: #5eead4;
+  --md-success-container: #123832;
+  --md-on-success-container: #ccfbf1;
+
+  --elevation-1: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --elevation-2: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --elevation-3: 0 10px 28px rgba(0, 0, 0, 0.55);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -196,6 +196,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   overflow: hidden;
   border: 1px solid var(--md-outline-variant);
   animation: slideUp 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 @keyframes slideUp {
@@ -327,4 +337,22 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .btn-cancel:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* iOS tactile micro-interactions & crisp font rendering */
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.011em;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.chat-input-textarea:focus,
+.chat-input-textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border: none !important;
 }

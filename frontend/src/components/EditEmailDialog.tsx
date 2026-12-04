@@ -4,7 +4,7 @@ interface EditEmailDialogProps {
   isOpen: boolean;
   initialData: { to?: string; cc?: string; subject?: string; body?: string };
   onClose: () => void;
-  onSaveAndApprove: (editedArgs: { to: string; subject: string; body: string }) => Promise<void>;
+  onSaveAndApprove: (editedArgs: { to: string; cc?: string; subject: string; body: string }) => Promise<void>;
 }
 
 const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
@@ -69,10 +69,20 @@ export const EditEmailDialog: React.FC<EditEmailDialogProps> = ({
     setLoading(true);
     setApiError(null);
     try {
-      await onSaveAndApprove({ to: to.trim(), subject: subject.trim(), body: body.trim() });
+      const payload: { to: string; cc?: string; subject: string; body: string } = {
+        to: to.trim(),
+        subject: subject.trim(),
+        body: body.trim(),
+      };
+      if (cc.trim()) payload.cc = cc.trim();
+      await onSaveAndApprove(payload);
       onClose();
     } catch (err: any) {
-      setApiError(err.message || 'Lỗi kiểm tra dữ liệu từ máy chủ (422)');
+      if (err?.status === 422) {
+        setApiError(err.message || 'Lỗi kiểm tra dữ liệu từ máy chủ (422)');
+      } else {
+        onClose();
+      }
     } finally {
       setLoading(false);
     }

@@ -4,6 +4,22 @@ export interface GmailStatus {
   connected: boolean;
   email?: string | null;
   status: 'connected' | 'expired' | 'not_connected';
+  can_read?: boolean;
+  can_send?: boolean;
+  can_draft?: boolean;
+}
+
+export interface WorkspaceStatus {
+  calendar_connected: boolean;
+  sheets_connected: boolean;
+  drive_connected?: boolean;
+  gmail_can_draft?: boolean;
+  providers?: {
+    email: string;
+    calendar: string;
+    sheets: string;
+    drive?: string;
+  };
 }
 
 export interface User {
@@ -13,6 +29,7 @@ export interface User {
   picture?: string | null;
   gmail_connected?: boolean;
   gmail?: GmailStatus;
+  workspace?: WorkspaceStatus;
   demo_mode?: boolean;
 }
 
@@ -23,7 +40,7 @@ export interface PendingAction {
   edited_args?: Record<string, any> | null;
   preview: Record<string, any>;
   risk_level: 'read' | 'reversible' | 'confirm';
-  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'FAILED';
   result?: any;
   created_at: string;
   expires_at: string;
@@ -62,4 +79,21 @@ export interface SnackbarInfo {
   onAction?: () => void;
 }
 
-export type TabType = 'chat' | 'pending' | 'audit' | 'settings';
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count?: number;
+}
+
+export interface DocumentItem {
+  filename: string;
+  extension: string;
+  size_bytes: number;
+  chunk_count: number;
+  updated_at: string;
+  is_sample?: boolean;
+}
+
+export type TabType = 'chat' | 'pending' | 'documents' | 'audit' | 'settings';

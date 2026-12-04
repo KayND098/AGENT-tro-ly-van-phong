@@ -5,12 +5,14 @@ interface GmailSettingsCardProps {
   user: User | null;
   onConnectGmail: () => void;
   onDisconnectGmail: () => Promise<void>;
+  onEnableSend?: () => void;
 }
 
 export const GmailSettingsCard = ({
   user,
   onConnectGmail,
   onDisconnectGmail,
+  onEnableSend,
 }: GmailSettingsCardProps) => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -18,6 +20,7 @@ export const GmailSettingsCard = ({
   const isDemo = Boolean(user?.demo_mode);
   const gmailStatus = user?.gmail?.status ?? (user?.gmail_connected ? 'connected' : 'not_connected');
   const gmailEmail = user?.gmail?.email || user?.email;
+  const canSend = Boolean(user?.gmail?.can_send);
 
   useEffect(() => {
     if (!confirmOpen) return;
@@ -209,6 +212,57 @@ export const GmailSettingsCard = ({
         </div>
       )}
 
+      {/* Quyền gửi email */}
+      <div style={{
+        marginTop: '12px',
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '12px',
+        padding: '14px 16px',
+        borderRadius: 'var(--radius-md)',
+        backgroundColor: 'var(--md-surface-container-low)',
+        border: '1px solid var(--md-outline-variant)',
+        opacity: isDemo ? 0.65 : 1,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+          <span
+            className="material-symbols-outlined"
+            style={{ color: isDemo ? 'var(--md-on-surface-variant)' : canSend ? '#1e8e3e' : 'var(--md-on-surface-variant)', fontSize: '20px' }}
+          >
+            {canSend && !isDemo ? 'send' : 'mail_lock'}
+          </span>
+          <div>
+            <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--md-on-surface)' }}>
+              Quyền gửi email
+            </div>
+            <div style={{ fontSize: '12.5px', color: 'var(--md-on-surface-variant)' }}>
+              {isDemo ? 'Vô hiệu trong chế độ demo' : canSend ? 'Đã cho phép gửi' : 'Chưa cấp quyền gửi email'}
+            </div>
+          </div>
+        </div>
+        {!isDemo && !canSend && (
+          <button
+            type="button"
+            onClick={() => onEnableSend?.()}
+            aria-label="Cho phép gửi email"
+            style={{
+              padding: '8px 18px',
+              borderRadius: 'var(--radius-full)',
+              border: '1px solid var(--md-primary)',
+              backgroundColor: 'transparent',
+              color: 'var(--md-primary)',
+              fontSize: '13.5px',
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            Cho phép gửi email
+          </button>
+        )}
+      </div>
+
       {/* Chú thích */}
       <p style={{
         margin: '14px 0 0 0',
@@ -216,7 +270,7 @@ export const GmailSettingsCard = ({
         lineHeight: 1.5,
         color: 'var(--md-on-surface-variant)',
       }}>
-        Chỉ quyền đọc thư. Bạn có thể ngắt kết nối bất cứ lúc nào. Ở chế độ thử nghiệm, kết nối hết hạn sau 7 ngày.
+        Chỉ gửi khi bạn bấm Duyệt. Thư gửi từ chính Gmail của bạn. Bạn có thể ngắt kết nối bất cứ lúc nào.
       </p>
 
       {/* Hộp thoại xác nhận ngắt kết nối */}

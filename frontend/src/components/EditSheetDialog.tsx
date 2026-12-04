@@ -67,7 +67,11 @@ export const EditSheetDialog: React.FC<EditSheetDialogProps> = ({
       await onSaveAndApprove({ sheet_name: sheetName.trim(), count: countNum });
       onClose();
     } catch (err: any) {
-      setApiError(err.message || 'Lỗi kiểm tra dữ liệu từ máy chủ (422)');
+      if (err?.status === 422) {
+        setApiError(err.message || 'Lỗi kiểm tra dữ liệu từ máy chủ (422)');
+      } else {
+        onClose();
+      }
     } finally {
       setLoading(false);
     }

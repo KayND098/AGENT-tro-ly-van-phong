@@ -18,9 +18,18 @@ from app.confirm.service import (
 
 class TestConfirmService(unittest.TestCase):
     def setUp(self):
+        # Cô lập biến môi trường để test không phụ thuộc file .env cục bộ
+        self.orig_env = {
+            "EMAIL_PROVIDER": os.environ.get("EMAIL_PROVIDER"),
+            "AUTH_MODE": os.environ.get("AUTH_MODE"),
+            "DATABASE_PATH": os.environ.get("DATABASE_PATH"),
+        }
         # Tạo file database tạm cho mỗi test
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path = os.path.join(self.temp_dir.name, "test.db")
+        os.environ["EMAIL_PROVIDER"] = "mock"
+        os.environ["AUTH_MODE"] = "google"
+        os.environ["DATABASE_PATH"] = self.db_path
         init_db(self.db_path)
         self.service = ConfirmService(db_path=self.db_path)
 
@@ -29,6 +38,11 @@ class TestConfirmService(unittest.TestCase):
 
     def tearDown(self):
         self.temp_dir.cleanup()
+        for key, val in self.orig_env.items():
+            if val is not None:
+                os.environ[key] = val
+            else:
+                os.environ.pop(key, None)
 
     def test_tool_confirm_does_not_execute_before_approval(self):
         """

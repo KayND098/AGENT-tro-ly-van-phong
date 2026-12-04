@@ -1,6 +1,6 @@
 # PROGRESS.md - Tiến Độ Dự Án Trợ Lý Văn Phòng AI
 
-## Trạng Thái Hiện Tại: Hoàn thành Giao Diện Kết Nối Gmail theo Người Dùng (100/100 tests pass, compileall sạch, npm build pass)
+## Trạng Thái Hiện Tại: **v1.6.3** — Nâng cấp Logo & icon thẻ gợi ý chuẩn phong cách iOS 18 (squircle gradient xanh nước biển + glyph đặc sắc nét), ô nhập chat không viền, trọn bộ Google Workspace + RAG nâng cao
 
 - [x] Tạo `AGENTS.md` (luật hệ thống, phân quyền rủi ro tool)
 - [x] Tạo `docs/SKELETON_SPEC.md`
@@ -262,14 +262,117 @@
   - [x] `backend/tests/test_gmail_me_fields.py`: 6 test mới (mock, không gọi mạng thật) kiểm tra `gmail` trong `/auth/me` — không có token, token hợp lệ, hết hạn, có refresh, demo, 2 user cô lập; không lộ token trong phản hồi.
   - [x] **Tổng: 100/100 tests pass**, `compileall` sạch, `npm run build` pass.
 
+- [x] **Gửi email thật qua Gmail theo từng người dùng (nhánh gmail-send)**:
+  - [x] **Cấp quyền gửi riêng (Incremental Authorization)**: `POST /auth/google/enable-send` (chống CSRF, PKCE, state gắn `user_id` & `purpose="enable_send"`, TTL 10 phút) xin scope `https://www.googleapis.com/auth/gmail.send`; callback kiểm tra scope, khớp email & phiên, gộp scope vào `user_google_tokens` mã hóa Fernet. `GET /auth/me` trả thêm `gmail.can_read` và `gmail.can_send`.
+  - [x] **`GmailProvider.send_message(to, cc, subject, body)`**: dựng MIME UTF-8, `From` luôn là email Gmail đã xác thực của người dùng, trả về `message_id`; chỉ gọi sau khi người dùng bấm Duyệt qua `ConfirmService`.
+  - [x] **5 hàng rào phía máy chủ**: `EMAIL_SEND_ENABLED` (mặc định `false` -> `send_disabled`), `EMAIL_SEND_ALLOWLIST` (mặc định `self` -> `recipient_not_allowed`, `*` ghi cảnh báo log), giới hạn <=5 người nhận To+Cc / cấm Bcc / cấm xuống dòng header / tiêu đề <=200 / nội dung <=20.000, `EMAIL_SEND_DAILY_LIMIT` (mặc định 20/người/ngày đếm từ `audit_log`), kiểm tra kết nối & scope `gmail.send`. Mọi từ chối ghi `FAILED` (không ghi "Đã gửi", chống duyệt đúp).
+  - [x] **Audit log & Preview**: tuyệt đối không ghi nội dung `body` vào `audit_log`; `send_email_preview` trả thêm `from` và `disallowed_recipients`; chế độ `demo` và `EMAIL_PROVIDER=mock` giữ nguyên mock.
+  - [x] **Frontend MD3**: `GmailSettingsCard` thêm dòng "Quyền gửi email" + nút "Cho phép gửi email"; `ConfirmCard` hiện "Từ:", chip cam ngoài danh sách cho phép, cảnh báo thiếu quyền gửi, trạng thái Thất bại; `App.tsx` xử lý snackbar mã lỗi và `?gmail_send_enabled=1`.
+  - [x] **Bộ kiểm thử `backend/tests/test_gmail_send.py`** (11 test cases mock 100%, không gọi mạng): **111/111 tests pass**, `python -m compileall -q backend/app` sạch, `npm run build` pass.
+
 ---
 
 ## Lộ Trình Tương Lai (Roadmap / Việc Còn Nợ)
 - [x] **Đa người dùng - Phiên 2**: Tách biệt dữ liệu theo người dùng (`pending_actions`, `audit_log`, lịch sử chat phân theo `user_id`).
 - [x] **Đa người dùng - Phiên 3**: Kết nối Gmail và Google Workspace riêng biệt cho từng người dùng.
-- [ ] **Phiên 2B của LLM thật**: Cơ chế retry khi gặp lỗi 503/429 + cấu hình mô hình dự phòng `GEMINI_FALLBACK_MODEL`.
-- [ ] Thêm câu mẫu cho `FakeLLM` để nhận diện và sinh lệnh `create_event`.
-- [ ] Backend: Sinh lại dry-run `preview` (cập nhật `sample_rows_preview`) khi người dùng duyệt kèm `edited_args` cho `delete_rows`.
-- [ ] Xây dựng form "Sửa" cho `create_event` và `update_cells`.
-- [ ] Mở rộng RAG nâng cao (Vector embeddings, Hybrid search, Chunking ngữ nghĩa).
+- [x] **Phiên 2B của LLM thật — Cơ chế Retry & Mô hình Dự phòng (`backend/app/agent/llm.py`, `backend/check_models.py`, `.env.example`)**:
+  - [x] Biến môi trường mới trong `.env.example`: `GEMINI_FALLBACK_MODEL=gemini-2.5-flash`, `GEMINI_MAX_RETRIES=2`, `GEMINI_RETRY_BASE_DELAY=1.0` (kiểm tra hợp lệ khi nạp, fallback về mặc định nếu sai).
+  - [x] Phân loại lỗi Gemini API trong `GeminiLLM`:
+    - Lỗi tạm thời (`429`, `503`, `500`/`502`/`504`, timeout): retry tối đa `GEMINI_MAX_RETRIES` lần với exponential backoff + jitter nhẹ (`base_delay * (2 ** attempt) + random.uniform(0, 0.3)`), sau đó chuyển sang `GEMINI_FALLBACK_MODEL`.
+    - Lỗi `404` (model không tồn tại): bỏ qua retry trên model chính, chuyển thẳng sang `GEMINI_FALLBACK_MODEL` kèm log `WARNING`.
+    - Lỗi không thể phục hồi (`400`, `401`, `403`): dừng ngay lập tức, không retry, không gọi fallback, che giấu `GEMINI_API_KEY` trong mọi log và trả thông báo tiếng Việt thân thiện.
+  - [x] Cập nhật `backend/check_models.py` kiểm tra trạng thái sẵn sàng của cả `GEMINI_MODEL` và `GEMINI_FALLBACK_MODEL`.
+  - [x] Bộ kiểm thử `backend/tests/test_gemini_retry_fallback.py` (7 tests mock 100%, mock `time.sleep`): **118/118 tests pass**, `python -m compileall -q backend/app` sạch.
+
+- [x] **Phiên 2B của LLM thật**
+- [x] **Kiểm tra, sửa lỗi và hoàn thiện toàn diện dự án**:
+  - [x] **ConfirmService 2 pha & Preview động (`backend/app/confirm/service.py`)**: Chuyển `approve_action` sang khóa nguyên tử `PENDING -> PROCESSING` trước khi nhả khóa SQLite để chạy tool (tránh deadlock `database is locked` khi GmailProvider refresh token hoặc truy vấn `audit_log`), tự động chuyển `FAILED` nếu tool phát sinh ngoại lệ; sinh lại dry-run `preview` (`sample_rows_preview`, `affected_range`) khi duyệt kèm `edited_args` và trả `preview` mới về frontend; nâng cấp `_validate_args` gọi đầy đủ `tool.validate_args` + kiểm định miền giá trị (`count > 0`, mảng 2D, trường không rỗng).
+  - [x] **Bảo mật CSRF & cấu hình triển khai (`backend/app/main.py`, `backend/requirements.txt`, `docker-compose.yml`)**: Bổ sung `_check_csrf(req)` cho `POST /actions/{id}/approve` và `POST /actions/{id}/reject`; gỡ cảnh báo lỗi thời `GMAIL_OWNER_EMAIL`; thêm `cryptography>=42.0.0` vào `backend/requirements.txt`; bổ sung biến môi trường gửi mail & Gemini retry/fallback + `depends_on: condition: service_healthy` trong `docker-compose.yml`.
+  - [x] **Hoàn thiện Tools & FakeLLM (`sheets.py`, `email.py`, `calendar.py`, `llm.py`)**: Bổ sung sheet mẫu `"Khách hàng"` khớp hướng dẫn README, thêm dry-run preview cho `update_cells`, giữ nguyên `Cc` khi gửi mock email; thêm kịch bản `FakeLLM` cho `create_event`, `update_cells`, `read_range` (vẫn bảo toàn `list_events`).
+  - [x] **Hoàn thiện Frontend MD3 (`EditEventDialog.tsx`, `EditCellsDialog.tsx`, `ActionPreviewContent.tsx`, `ToolResultView.tsx`, `ConfirmCard.tsx`, `ChatView.tsx`, `App.tsx`, `TopBar.tsx`, `AuditLogView.tsx`, `UserMenu.tsx`, `EmptyState.tsx`, `theme.css`)**:
+    - Bổ sung form "Sửa" đầy đủ cho `create_event` và `update_cells` (toàn bộ 4 tool `confirm` đều có preview + dialog sửa).
+    - Hiển thị đầy đủ kết quả tool `search_documents` (RAG trích nguồn file & mục), `read_range` (bảng dữ liệu), `create_draft`.
+    - Đồng bộ trạng thái thẻ xác nhận giữa tab Trò chuyện và tab Cần xác nhận; xử lý sạch lỗi 422 vs lỗi kết thúc 400/409; bổ sung đủ mã lỗi OAuth (`email_not_allowed`, `session_mismatch`, `token_exchange_failed`, `id_token_invalid`, `token_storage_error`) và lỗi gửi email.
+    - Kích hoạt thanh tìm kiếm TopBar lọc xuyên suốt Chat / Thẻ chờ / Nhật ký; bổ sung bộ lọc `FAILED` / `EXECUTE_REVERSIBLE` / `UNAUTHORIZED_ACCESS` trong `AuditLogView`; thêm điều khiển bàn phím (Enter/Space/Esc) cho `UserMenu`; định nghĩa keyframe `fadeIn` và `spin` trong `theme.css`.
+  - [x] **Kiểm thử & cô lập `.env`**: Sửa cô lập `EMAIL_PROVIDER`/`AUTH_MODE` trong `test_confirm.py` và `test_gmail_provider.py`; bổ sung 7 test mới trong `backend/tests/test_completion_features.py`.
+- [x] **Tính năng 1/3: Lưu lịch sử trò chuyện bền vững (SQLite) & Danh sách hội thoại Sidebar**:
+  - [x] **Schema SQLite (`backend/app/db.py`)**: Thêm bảng `conversations` và `chat_messages` (idempotent + index theo `user_id`, `conversation_id`, `updated_at`, `created_at`).
+  - [x] **Persistence Service (`backend/app/agent/chat_store.py`)**: CRUD hội thoại/tin nhắn cô lập theo `user_id`, tự đặt tiêu đề từ tin nhắn đầu tiên, tự nạp trạng thái sống mới nhất của `pending_action` khi tải lại.
+  - [x] **API Endpoints (`backend/app/main.py`)**: `POST /chat` nhận `conversation_id` tùy chọn và lưu tin nhắn + kết quả tool/thẻ duyệt vào SQLite; mở `GET/POST /chat/conversations`, `GET /chat/conversations/{id}/messages`, `PATCH/DELETE /chat/conversations/{id}` (kiểm tra quyền sở hữu 404 + CSRF); mở rộng CORS cho `PATCH`/`DELETE`.
+  - [x] **Frontend Sidebar & Khôi phục phiên (`ConversationList.tsx`, `Sidebar.tsx`, `App.tsx`, `types.ts`)**: Hiển thị danh sách hội thoại "Gần đây" trên Sidebar, hỗ trợ chọn, đổi tên inline (Enter/Esc), xác nhận xóa inline và tự động khôi phục cuộc trò chuyện gần nhất khi tải lại trang (F5).
+  - [x] **Kiểm thử (`backend/tests/test_chat_persistence.py`)**: 6 tests mới (tự đặt tiêu đề, khôi phục live `pending_action`, cô lập đa người dùng 404, đổi tên/xóa + validation 422, bảo vệ CSRF, bảo toàn SQLite khi `/chat/clear`).
+- [x] **Tính năng 2/3: Quản lý & Upload tài liệu nội bộ (`.md`, `.txt`, `.pdf`, `.docx`) + Tự lập chỉ mục RAG**:
+  - [x] **Trích xuất đa định dạng (`backend/app/rag/extractor.py`)**: Hỗ trợ `.md`, `.txt`, `.pdf`, `.docx`; kiểm định phần mở rộng, dung lượng (≤ 10 MB), magic bytes (`%PDF-`, ZIP `word/document.xml` chống zip-bomb), chống Path Traversal; ưu tiên `pypdf`/`python-docx` khi cài đặt và có fallback thuần Python (stdlib `zipfile+XML` cho DOCX, `zlib+BT/ET` cho PDF). Thêm `pypdf` & `python-docx` vào `backend/requirements.txt`.
+  - [x] **Nâng cấp `FtsRetriever` (`backend/app/rag/retriever.py`, `backend/app/tools/docs.py`)**: Quét và lập chỉ mục cả 4 định dạng, tự dọn chỉ mục thừa của file đã xóa, cung cấp `list_documents`, `save_uploaded_document`, `delete_document`.
+  - [x] **API `/documents/*` (`backend/app/documents_router.py`, `main.py`, `vite.config.ts`, `nginx.conf`)**: `GET /documents`, `POST /documents/upload` (Base64 JSON, không đòi `python-multipart`), `GET /documents/{filename}/preview`, `DELETE /documents/{filename}`, `POST /documents/reindex` — kiểm tra `require_user`, CSRF và ghi `DOCUMENT_UPLOADED`/`DOCUMENT_DELETED` vào `audit_log`; mở proxy `/documents` và `client_max_body_size 15M`.
+  - [x] **Frontend MD3 (`DocumentsView.tsx`, `DocumentPreviewModal.tsx`, `Sidebar.tsx`, `App.tsx`, `AuditLogView.tsx`)**: Tab "Tài liệu nội bộ" với vùng kéo thả upload, badge định dạng, nút Xem trước / Hỏi AI / Xóa (hộp thoại xác nhận), Lập chỉ mục lại và lọc qua thanh tìm kiếm TopBar.
+  - [x] **Kiểm thử (`backend/tests/test_documents_upload_rag.py`)**: 8 tests mới (upload MD/TXT/DOCX/PDF thật, RAG có dấu & không dấu, chặn Path Traversal/định dạng cấm/413/magic bytes giả, xóa sạch ổ đĩa & FTS5 + audit log, CSRF, reindex dọn chỉ mục thừa).
+- [x] **Tính năng 3/3: Tích hợp Google Calendar API, Google Sheets API và Gmail Drafts thật (Incremental Authorization)**:
+  - [x] **Google Workspace Providers (`backend/app/providers/google_credentials.py`, `calendar_provider.py`, `sheets_provider.py`, `gmail_provider.py`)**:
+    - Helper `build_google_service` dựng client cho Gmail/Calendar/Sheets từ token Fernet của từng `user_id`, tự làm mới token hết hạn và cập nhật SQLite (không lưu `client_secret`, che sạch token khỏi log).
+    - `GoogleCalendarProvider` (`list_events`, `create_event` chuẩn RFC3339 theo `APP_TIMEZONE`/`APP_TIMEZONE_OFFSET`).
+    - `GoogleSheetsProvider` (`read_range`, `dry_run_delete_rows` đọc dữ liệu thật trước khi duyệt, `delete_rows` dùng `sheetId` + `deleteDimension`, `update_cells` dùng `USER_ENTERED`, chốt chặn tối đa 100 dòng/lần).
+    - `GmailProvider.create_draft_message` tạo thư nháp UTF-8 thật qua Gmail Drafts API.
+  - [x] **OAuth Incremental Authorization (`backend/app/auth/config.py`, `router.py`, `.env.example`, `docker-compose.yml`)**:
+    - Bổ sung scope `gmail.compose`, `calendar.events`, `spreadsheets` và các route POST chống CSRF: `/auth/google/enable-drafts`, `/auth/google/connect-calendar`, `/auth/google/connect-sheets`.
+    - Callback gộp scope mới với scope cũ trong `user_google_tokens` (vẫn kiểm tra khớp email & phiên). `GET /auth/me` trả thêm `gmail.can_draft` và `workspace: {calendar_connected, sheets_connected, gmail_can_draft, providers}`.
+    - Chế độ Demo (`AUTH_MODE=demo`) luôn ép `mock` cho cả Email, Calendar và Sheets.
+  - [x] **Tích hợp Tools (`email.py`, `calendar.py`, `sheets.py`)**: Giữ nguyên 100% `RiskLevel.CONFIRM` (`ConfirmService`) cho `create_event`, `update_cells`, `delete_rows`; hỗ trợ `spreadsheet_id` tùy chọn / `GOOGLE_SHEETS_DEFAULT_ID`.
+  - [x] **Frontend MD3 (`WorkspaceSettingsCard.tsx`, `ToolResultView.tsx`, `ChatView.tsx`, `App.tsx`, `types.ts`)**: Thẻ quản lý quyền & trạng thái Mock/Google cho Drafts, Calendar, Sheets trong Cài đặt + nút kết nối inline ngay trong khung Chat khi thiếu quyền.
+  - [x] **Kiểm thử (`backend/tests/test_google_workspace_providers.py`)**: 9 tests mới (mock 100%, kiểm tra Calendar/Sheets/Drafts thật, Human-in-the-Loop, giới hạn an toàn 100 dòng, CSRF, gộp scope, auto-refresh và Demo mode ép mock).
+- [x] **Mở rộng RAG nâng cao (Semantic Chunking, Vector Embeddings & Hybrid Search RRF)**:
+  - [x] **Semantic / Structure-Aware Chunking (`backend/app/rag/chunker.py`)**: Tách tài liệu theo tiêu đề Markdown (`##`, `###`, `####`), ranh giới đoạn văn & câu có vùng chồng lấp (`chunk_size=700`, `chunk_overlap=120`) để bảo toàn ngữ cảnh và nguồn trích dẫn.
+  - [x] **Vector Embeddings (`backend/app/rag/embeddings.py`)**: `LocalHashEmbeddingProvider` (mặc định, 256 chiều, hoàn toàn cục bộ, hỗ trợ tiếng Việt có dấu & không dấu qua unigram/bigram/char-3gram, lưu float32 BLOB trong SQLite) và `GeminiEmbeddingProvider` (tùy chọn khi `RAG_EMBEDDING_PROVIDER=gemini`, tự fallback cục bộ & che API key).
+  - [x] **Hybrid Search RRF (`backend/app/rag/retriever.py`, `documents_router.py`, `.env.example`, `DocumentsView.tsx`)**: Bảng `doc_chunk_vectors`, hỗ trợ `RAG_SEARCH_MODE=hybrid|fts|vector`, kết hợp FTS5 + Vector Cosine bằng Reciprocal Rank Fusion (RRF), dọn vector khi xóa tài liệu, trả `rag` status qua `GET /documents` và hiển thị badge trạng thái RAG trên UI.
+  - [x] **Kiểm thử (`backend/tests/test_advanced_rag.py`)**: 6 tests mới (tổng 154 tests trong suite), `compileall` sạch, `npm run build` pass.
+- [x] **v1.0.0 — Đóng gói Desktop App Windows, Giao diện Văn phòng Xanh Nước Biển Formal & Quy ước Phiên bản**:
+  - [x] **Desktop App (`desktop_app.py`, `backend/app/main.py`, `scripts/build_desktop.ps1`, `backend/requirements-desktop.txt`)**: FastAPI tự phục vụ `frontend/dist` khi bật `SERVE_FRONTEND_DIST=1`, mở cửa sổ native bằng `pywebview` (Edge WebView2, fallback Edge/Chrome `--app`), lưu dữ liệu bền vững tại `%LOCALAPPDATA%\TroLyVanPhongAI`, sửa lỗi `uvicorn` `isatty` ở chế độ `--windowed`/`pythonw.exe`, thêm 3 unit tests trong `backend/tests/test_desktop_app.py`.
+  - [x] **Thiết kế lại giao diện văn phòng tối giản (`AppIcon.tsx`, `theme.css`, `TopBar.tsx`, `Sidebar.tsx`, `EmptyState.tsx`, `ChatInput.tsx`, `App.tsx`)**: Bảng màu xanh nước biển dịu mắt formal (`#0F4C81`), thay toàn bộ icon Google Fonts bằng SVG inline chống vỡ icon khi chạy offline/WebView2, gỡ gradient cầu vồng.
+  - [x] **Chuẩn hóa phiên bản `v1.0.0` (`VERSION`, `AGENTS.md`, `main.py`, `package.json`, `desktop_app.py`)**: Quy ước `0.x.x` trước đóng gói, `1.0.0+` sau đóng gói (`1.x.0` tính năng mới, `1.x.y` bản vá), bắt buộc cập nhật đồng bộ `PROGRESS.md` và `HANDOFF.md` sau mỗi thay đổi.
+- [x] **v1.0.1 — Hỗ trợ chạy thật Google OAuth + Gemini trong Desktop App (`desktop_app.py`, `.env`)**:
+  - [x] Khi `AUTH_MODE=google`, `desktop_app.py` giữ nguyên `APP_BASE_URL` cục bộ từ `.env` (mặc định `http://localhost:5173`) và lắng nghe đúng cổng đó để khớp tuyệt đối với Authorized Redirect URI trên Google Cloud Console.
+- [x] **v1.0.2 — Vá lỗi OAuth `token_exchange_failed` khi cấp quyền bổ sung (`backend/app/auth/router.py`)**:
+  - [x] Đặt `OAUTHLIB_RELAX_TOKEN_SCOPE=1` trước `flow.fetch_token()` để `oauthlib` không ném ngoại lệ `Scope has changed` khi Google trả về tập scope đã cấp trước đó qua `include_granted_scopes="true"` (vẫn giữ nguyên kiểm tra scope bắt buộc ngay phía sau).
+- [x] **v1.1.0 — Tích hợp công cụ tìm kiếm Google Drive & "Shared with me" (`search_drive_files`)**:
+  - [x] Bổ sung scope tối thiểu `drive.metadata.readonly`, endpoint `POST /auth/google/connect-drive` (chống CSRF) và trường `workspace.drive_connected` trong `GET /auth/me`.
+  - [x] Tạo `GoogleDriveProvider` (`backend/app/providers/drive_provider.py`) và tool `search_drive_files` mức `RiskLevel.READ` (`backend/app/tools/drive.py`) hỗ trợ lọc loại tệp (`sheet`, `doc`, `pdf`...) và tìm trong mục *Shared with me* để lấy `spreadsheet_id` tự động cho Gemini.
+  - [x] Bổ sung mục kết nối Google Drive trong `WorkspaceSettingsCard.tsx` và unit tests `backend/tests/test_drive_search.py`.
+- [x] **v1.1.1 — Vá lỗi tham số `build_google_service` trong `GoogleDriveProvider` (`backend/app/providers/drive_provider.py`)**:
+  - [x] Truyền đúng `api_name="drive"`, `api_version="v3"`, `token_data`, `user_id` khi khởi tạo Google Drive API client.
+- [x] **v1.1.2 — Giữ phiên đăng nhập & kết nối Google/Gmail bền vững nhiều ngày trên Desktop App (`desktop_app.py`)**:
+  - [x] Bật `private_mode=False` và chỉ định `storage_path=%LOCALAPPDATA%\TroLyVanPhongAI\webview_profile` cho `webview.start(...)` để lưu bền vững cookie `session_id` (30 ngày) và `localStorage`, kết hợp `refresh_token` trong SQLite tự động làm mới token Gmail/Drive/Calendar/Sheets mà không cần đăng nhập lại mỗi lần mở app.
+- [x] **v1.2.0 — Đọc và hiển thị trực tiếp nội dung Google Docs & Google Sheets từ Drive (`read_drive_file`)**:
+  - [x] Nâng cấp scope đọc Drive lên `drive.readonly` (vẫn 100% chỉ đọc, không ghi/xóa), giữ tương thích ngược với `drive.metadata.readonly` cho `search_drive_files`.
+  - [x] Thêm `GoogleDriveProvider.read_file_content` (export `text/plain` cho Google Docs/Slides, `text/csv` cho Google Sheets, `get_media` cho tệp văn bản, giới hạn an toàn ≤ 20.000 ký tự) và đăng ký tool `read_drive_file` (`RiskLevel.READ`) để AI tự tìm rồi đọc nội dung báo cáo/bảng tính ngay trong khung chat.
+- [x] **v1.2.1 — Tự động dò tên tab thật trong `GoogleSheetsProvider.read_range` (`backend/app/providers/sheets_provider.py`)**:
+  - [x] Khi AI truyền tên tab mặc định không tồn tại (ví dụ `'Sheet1'` trên bảng tính có tab tiếng Việt), tự động lấy danh sách `sheets.properties(title)` và đọc tab đầu tiên kèm trả về `available_sheets`.
+- [x] **v1.3.0 — Khung xem bảng tính & tài liệu chia đôi màn hình bên phải (`FileViewerPanel.tsx`, `App.tsx`)**:
+  - [x] Tạo component `FileViewerPanel.tsx` hiển thị bên phải khung chat (bảng dữ liệu có tiêu đề cố định + đánh số hàng cho Google Sheets / CSV, trình đọc văn bản rõ ràng cho Google Docs, nút "Mở gốc ↗" và nút đóng).
+  - [x] Tự động mở khung xem bên phải mỗi khi AI gọi `read_range` hoặc `read_drive_file` thành công.
+- [x] **v1.3.1 — Tắt lặp bảng markdown dài trong bong bóng chat khi đã có khung xem bảng (`backend/app/agent/llm.py`)**:
+  - [x] Cập nhật `DEFAULT_SYSTEM_INSTRUCTION` yêu cầu AI không chép lại bảng markdown dài vào tin nhắn chat sau khi gọi `read_range`/`read_drive_file`, chỉ tóm tắt ngắn gọn 1–2 câu.
+- [x] **v1.3.2 — Nút thu gọn/mở rộng cho khung xem bên phải (`FileViewerPanel.tsx`, `App.tsx`)**:
+  - [x] Thay nút đóng hẳn bằng nút **Thu gọn »** (thu về thanh dọc 44px ở mép phải kèm nút **«** để mở lại bất cứ lúc nào mà không mất file đang xem).
+- [x] **v1.4.0 — Cấp quyền gộp 1 lần cho toàn bộ Google Workspace (`config.py`, `router.py`, `WorkspaceSettingsCard.tsx`, `App.tsx`)**:
+  - [x] Thêm `ALL_WORKSPACE_SCOPES` (Gmail đọc/nháp/gửi, Calendar, Sheets, Drive `drive.readonly`) và endpoint `POST /auth/google/connect-workspace` (chống CSRF) cho phép người dùng xác nhận liên kết 1 lần duy nhất thay vì bấm từng dịch vụ lẻ.
+  - [x] Thêm nút **Kết nối tất cả (1 lần)** nổi bật trên thẻ Cài đặt Google Workspace.
+- [x] **v1.5.0 — Chọn tick dịch vụ Google Workspace ngay lúc đăng nhập (`LoginPage.tsx`, `backend/app/auth/router.py`)**:
+  - [x] Màn hình `LoginPage.tsx` bổ sung danh sách checkbox cho phép người dùng chọn chính xác các dịch vụ muốn kết nối ngay khi đăng nhập (Gmail đọc/nháp/gửi, Calendar, Sheets, Drive + nút Chọn tất cả / Bỏ chọn), dùng icon SVG inline và phong cách xanh nước biển formal.
+  - [x] `GET /auth/google/login?services=...` tự gộp các scope đã tick vào 1 lần xác nhận Google duy nhất; callback tự động lưu token Workspace mã hóa Fernet ngay khi đăng nhập thành công.
+- [x] **v1.5.1 — Tích hợp trọn bộ Gmail (đọc/nháp/gửi) vào danh sách kết nối gộp (`LoginPage.tsx`, `WorkspaceSettingsCard.tsx`)**:
+  - [x] Tick sẵn toàn bộ 6 quyền (gồm cả `gmail_send`) trên màn hình đăng nhập và hiển thị đầy đủ Gmail đọc & Gmail gửi ngay trong thẻ `WorkspaceSettingsCard.tsx`.
+- [x] **v1.5.2 — Vá lỗi import `from app.` trong `backend/app/tools/email.py` trên Desktop App**:
+  - [x] Chuyển toàn bộ `from app.` sang import tương đối `from ..` trong `tools/email.py` để `send_email_handler`, `search_email_handler`, `create_draft_handler` đọc được token Gmail từ SQLite khi chạy qua `desktop_app.py` (`backend.app.main`).
+- [x] **v1.5.3 — Vá nốt 3 dòng `from app.` trong `backend/app/providers/gmail_provider.py`**:
+  - [x] Chuyển toàn bộ `from app.` sang `from ..` trong `gmail_provider.py` (đã rà soát toàn bộ `backend/app/`, không còn bất kỳ `from app.` nào).
+- [x] **v1.5.4 — Tinh gọn thẻ Cài đặt Google Workspace (`WorkspaceSettingsCard.tsx`)**:
+  - [x] Ẩn các dịch vụ đã kết nối, chỉ liệt kê các mục chưa kết nối (nếu đã đủ toàn bộ hiển thị 1 dòng tóm tắt xanh gọn gàng).
+- [x] **v1.6.0 — Hoàn thiện giao diện hệ thống chữ, icon & nút bấm phong cách iOS (`theme.css`, `AppIcon.tsx`, `TopBar.tsx`)**:
+  - [x] Áp dụng hệ thống chữ SF Pro / Apple system font, bo góc squircle mềm mại (`10px`–`22px`), viền hairline tinh tế, đổ bóng khuếch tán nhẹ, thanh TopBar hiệu ứng kính mờ (`backdrop-filter: blur`) và nét icon SVG thanh mảnh `1.7px` chuẩn SF Symbols.
+- [x] **v1.6.1 — Thiết kế lại Logo nhận diện & Icon ứng dụng Windows (`BrandLogo.tsx`, `favicon.svg`, `assets/app_icon.ico`, `scripts/build_desktop.ps1`)**:
+  - [x] Thiết kế logo squircle iOS tông xanh nước biển chuyển sắc kết hợp trang tài liệu văn phòng + ngôi sao AI 4 cánh; tích hợp vào `TopBar`, `LoginPage`, `favicon.svg` và gắn `--icon assets\app_icon.ico` cho bản đóng gói `.exe`.
+- [x] **v1.6.2 — Thiết kế lại ô nhập chat không viền (`ChatInput.tsx`, `theme.css`)**:
+  - [x] Gỡ bỏ hoàn toàn viền ngoài và khung focus bên trong `<textarea>`, rút gọn placeholder thành `"Nhập yêu cầu"`.
+- [x] **v1.6.3 — Nâng cấp Logo & Icon chuẩn iOS 18 (`BrandLogo.tsx`, `favicon.svg`, `EmptyState.tsx`)**:
+  - [x] Chuyển logo và icon thẻ gợi ý sang phong cách iOS 18 đặc trưng (nền squircle gradient dọc xanh nước biển `#35AEFF` → `#0A4FA8`, biểu tượng trắng đặc sắc nét kèm đổ bóng mềm).
 

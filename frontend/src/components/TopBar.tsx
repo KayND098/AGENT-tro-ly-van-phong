@@ -1,11 +1,15 @@
 import { User } from '../types';
 import { UserMenu } from './UserMenu';
+import { AppIcon } from './AppIcon';
+import { BrandLogo } from './BrandLogo';
 
 interface TopBarProps {
   onToggleSidebar: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   user?: User | null;
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
   onLogout?: () => void;
   onConnectGmail?: () => void;
   onDisconnectGmail?: () => void;
@@ -16,18 +20,22 @@ export const TopBar = ({
   theme,
   onToggleTheme,
   user,
+  searchQuery = '',
+  onSearchChange,
   onLogout,
   onConnectGmail,
   onDisconnectGmail,
 }: TopBarProps) => {
   return (
     <header style={{
-      height: '64px',
+      height: '58px',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
       padding: '0 16px',
       backgroundColor: 'var(--md-surface)',
+      backdropFilter: 'blur(18px) saturate(180%)',
+      WebkitBackdropFilter: 'blur(18px) saturate(180%)',
       borderBottom: '1px solid var(--md-outline-variant)',
       zIndex: 50,
       position: 'relative',
@@ -53,66 +61,70 @@ export const TopBar = ({
           onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--md-surface-container-high)')}
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
         >
-          <span className="material-symbols-outlined">menu</span>
+          <AppIcon name="menu" size={20} />
         </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', userSelect: 'none' }}>
-          <div style={{
-            width: '36px',
-            height: '36px',
-            borderRadius: 'var(--radius-sm)',
-            backgroundColor: 'var(--md-primary-container)',
-            color: 'var(--md-on-primary-container)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: 'var(--elevation-1)',
-          }}>
-            <span className="material-symbols-outlined" style={{ color: 'var(--md-primary)' }}>
-              smart_toy
-            </span>
-          </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', userSelect: 'none' }}>
+          <BrandLogo size={34} />
           <span style={{
-            fontSize: '18px',
-            fontWeight: 500,
+            fontSize: '16px',
+            fontWeight: 600,
             color: 'var(--md-on-surface)',
             letterSpacing: '-0.2px',
           }}>
-            Trợ lý văn phòng
+            Trợ lý Văn phòng
           </span>
         </div>
       </div>
 
-      {/* Middle section: Google Workspace style search box */}
+      {/* Middle section: Minimalist formal search box */}
       <div style={{
         flex: 1,
-        maxWidth: '560px',
+        maxWidth: '520px',
         margin: '0 24px',
         display: 'flex',
         alignItems: 'center',
-        backgroundColor: 'var(--md-surface-container)',
-        borderRadius: 'var(--radius-xl)',
-        padding: '0 16px',
-        height: '46px',
-        border: '1px solid transparent',
+        backgroundColor: 'var(--md-surface-container-low)',
+        borderRadius: 'var(--radius-md)',
+        padding: '0 14px',
+        height: '40px',
+        border: '1px solid var(--md-outline-variant)',
         transition: 'all var(--transition-fast)',
       }}>
-        <span className="material-symbols-outlined" style={{ color: 'var(--md-on-surface-variant)', marginRight: '10px' }}>
-          search
-        </span>
+        <AppIcon name="search" size={17} style={{ color: 'var(--md-on-surface-variant)', marginRight: '10px' }} />
         <input
           type="text"
-          placeholder="Tìm kiếm trong cuộc trò chuyện hoặc công việc..."
+          value={searchQuery}
+          onChange={(e) => onSearchChange?.(e.target.value)}
+          placeholder="Tìm kiếm trong cuộc trò chuyện, thẻ chờ hoặc nhật ký..."
           aria-label="Tìm kiếm trong cuộc trò chuyện"
           style={{
             flex: 1,
             border: 'none',
             background: 'transparent',
             outline: 'none',
-            fontSize: '14px',
+            fontSize: '13.5px',
             color: 'var(--md-on-surface)',
           }}
         />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => onSearchChange?.('')}
+            aria-label="Xóa từ khóa tìm kiếm"
+            style={{
+              width: '26px',
+              height: '26px',
+              borderRadius: 'var(--radius-full)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--md-on-surface-variant)',
+            }}
+          >
+            <AppIcon name="close" size={15} />
+          </button>
+        )}
       </div>
 
       {/* Right section: Dark mode toggle & Avatar */}
@@ -122,9 +134,9 @@ export const TopBar = ({
           aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
           title={theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'}
           style={{
-            width: '40px',
-            height: '40px',
-            borderRadius: 'var(--radius-full)',
+            width: '38px',
+            height: '38px',
+            borderRadius: 'var(--radius-md)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -134,12 +146,10 @@ export const TopBar = ({
             background: 'transparent',
             cursor: 'pointer',
           }}
-          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--md-surface-container-high)')}
+          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--md-surface-container)')}
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
         >
-          <span className="material-symbols-outlined">
-            {theme === 'dark' ? 'light_mode' : 'dark_mode'}
-          </span>
+          <AppIcon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
         </button>
 
         {/* User Avatar with Dropdown */}
