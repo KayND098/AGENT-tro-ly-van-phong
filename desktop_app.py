@@ -26,7 +26,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.6.4"
 APP_TITLE = f"Trợ lý Văn phòng AI v{APP_VERSION}"
 DEFAULT_PORT = 18765
 
@@ -82,15 +82,31 @@ def configure_desktop_environment(port: int) -> Path:
     docs_dir = data_dir / "docs"
     seed_sample_docs(docs_dir, resource_root)
 
-    # Nạp file .env cạnh .exe hoặc ở thư mục dự án nếu người dùng có cấu hình riêng
+    # Nạp file .env cạnh .exe hoặc ở thư mục dự án bằng thuần Python (không phụ thuộc python-dotenv khi đóng gói .exe)
     exe_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else resource_root
     env_file = exe_dir / ".env"
     if env_file.is_file():
         try:
-            from dotenv import load_dotenv
-            load_dotenv(dotenv_path=env_file, override=False)
+            for raw_line in env_file.read_text(encoding="utf-8-sig").splitlines():
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip()
+                if len(v) >= 2 and ((v[0] == '"' and v[-1] == '"') or (v[0] == "'" and v[-1] == "'")):
+                    v = v[1:-1]
+                if k:
+                    os.environ.setdefault(k, v)
         except Exception:
             pass
+
+    # Đảm bảo đường dẫn tương đối GOOGLE_WEB_CLIENT_FILE luôn phân giải theo thư mục chứa .exe
+    raw_client_file = (os.environ.get("GOOGLE_WEB_CLIENT_FILE") or "").strip()
+    if raw_client_file and not Path(raw_client_file).is_absolute():
+        candidate_secret = (exe_dir / raw_client_file).resolve()
+        if candidate_secret.is_file():
+            os.environ["GOOGLE_WEB_CLIENT_FILE"] = str(candidate_secret)
 
     os.environ.setdefault("AUTH_MODE", "demo")
     os.environ.setdefault("LLM_PROVIDER", "fake")

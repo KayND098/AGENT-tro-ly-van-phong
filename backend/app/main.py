@@ -46,7 +46,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Trợ Lý Văn Phòng AI - API",
     description="Backend điều khiển Agent Trợ lý Văn phòng với luồng phê duyệt an toàn (Human-in-the-loop)",
-    version="1.6.3",
+    version="1.6.4",
     lifespan=lifespan,
 )
 

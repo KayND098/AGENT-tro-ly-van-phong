@@ -1,6 +1,6 @@
 # PROGRESS.md - Tiến Độ Dự Án Trợ Lý Văn Phòng AI
 
-## Trạng Thái Hiện Tại: **v1.6.3** — Nâng cấp Logo & icon thẻ gợi ý chuẩn phong cách iOS 18 (squircle gradient xanh nước biển + glyph đặc sắc nét), ô nhập chat không viền, trọn bộ Google Workspace + RAG nâng cao
+## Trạng Thái Hiện Tại: **v1.6.4** — Vá nạp `.env` và `GOOGLE_WEB_CLIENT_FILE` bằng thuần Python trong `desktop_app.py` giúp bản `.exe` luôn chạy chế độ dùng đầy đủ Google + Gemini kể cả khi mở từ Shortcut Desktop
 
 - [x] Tạo `AGENTS.md` (luật hệ thống, phân quyền rủi ro tool)
 - [x] Tạo `docs/SKELETON_SPEC.md`
@@ -375,4 +375,6 @@
   - [x] Gỡ bỏ hoàn toàn viền ngoài và khung focus bên trong `<textarea>`, rút gọn placeholder thành `"Nhập yêu cầu"`.
 - [x] **v1.6.3 — Nâng cấp Logo & Icon chuẩn iOS 18 (`BrandLogo.tsx`, `favicon.svg`, `EmptyState.tsx`)**:
   - [x] Chuyển logo và icon thẻ gợi ý sang phong cách iOS 18 đặc trưng (nền squircle gradient dọc xanh nước biển `#35AEFF` → `#0A4FA8`, biểu tượng trắng đặc sắc nét kèm đổ bóng mềm).
+- [x] **v1.6.4 — Vá nạp `.env` & `GOOGLE_WEB_CLIENT_FILE` thuần Python trong `desktop_app.py`**:
+  - [x] Tự đọc file `.env` cạnh `TroLyVanPhongAI.exe` bằng thuần Python (không phụ thuộc `python-dotenv` trong PyInstaller) và tự phân giải đường dẫn tương đối `GOOGLE_WEB_CLIENT_FILE` theo thư mục chứa `.exe` để luôn chạy đúng chế độ đầy đủ Google + Gemini.
 
