@@ -1,13 +1,17 @@
+import base64
 import logging
 import re
 from datetime import datetime, timezone
+from email.mime.text import MIMEText
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
 logger = logging.getLogger(__name__)
 
-# Quyền tối thiểu: Chỉ đọc Gmail (gmail.readonly)
+# Quyền tối thiểu: Chỉ đọc Gmail (gmail.readonly), tạo nháp (gmail.compose) hoặc gửi (gmail.send)
 GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose"
+GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 SCOPES = [GMAIL_READONLY_SCOPE]
 
 # Thư mục gốc backend và secrets
@@ -107,7 +111,7 @@ class GmailProvider:
                 if isinstance(scopes_val, str):
                     scopes_val = scopes_val.split()
 
-                from app.auth.config import get_web_client_credentials
+                from ..auth.config import get_web_client_credentials
                 web_client_id, web_client_secret = get_web_client_credentials()
 
                 creds = Credentials(
@@ -131,7 +135,7 @@ class GmailProvider:
                     creds.refresh(Request())
                     # Cập nhật lại token đã làm mới vào DB hoặc file
                     if self.user_id is not None:
-                        from app.auth.db_auth import upsert_user_google_token
+                        from ..auth.db_auth import upsert_user_google_token
                         expiry_iso = creds.expiry.replace(tzinfo=timezone.utc).isoformat() if creds.expiry else None
                         scopes_str = " ".join(creds.scopes) if isinstance(creds.scopes, (list, tuple, set)) else str(creds.scopes or "")
                         upsert_user_google_token(
@@ -223,12 +227,102 @@ class GmailProvider:
             logger.exception("Lỗi khi tìm kiếm email trên Gmail API: %s", clean_err)
             raise RuntimeError(f"Lỗi khi tìm kiếm email trên Gmail: {clean_err}") from None
 
+    def create_draft_message(
+        self,
+        to: str,
+        subject: str,
+        body: str,
+        cc: Optional[str] = None,
+        sender_email: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Tạo thư nháp thật trên Gmail (Drafts API - mức reversible, chưa gửi đi)."""
+        service = self._get_service()
+        if not service:
+            raise RuntimeError("Dịch vụ Gmail chưa sẵn sàng hoặc token đã hết hạn.")
+
+        msg = MIMEText(body or "", "plain", "utf-8")
+        msg["To"] = to
+        if cc and cc.strip():
+            msg["Cc"] = cc.strip()
+        msg["Subject"] = subject
+        if sender_email and sender_email.strip():
+            msg["From"] = sender_email.strip()
+
+        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+        try:
+            res = service.users().drafts().create(
+                userId="me",
+                body={"message": {"raw": raw}},
+            ).execute()
+            draft_id = str((res or {}).get("id", ""))
+            msg_id = str(((res or {}).get("message") or {}).get("id", ""))
+            return {
+                "success": True,
+                "provider": "google",
+                "draft_id": draft_id,
+                "message_id": msg_id,
+                "to": to,
+                "subject": subject,
+                "message": "Đã tạo thư nháp trên Gmail thành công. Bạn có thể chỉnh sửa hoặc xóa trong mục Thư nháp.",
+            }
+        except Exception as exc:
+            clean_err = sanitize_sensitive_data(str(exc))
+            logger.exception("Lỗi khi tạo thư nháp qua Gmail API: %s", clean_err, exc_info=False)
+            raise RuntimeError(f"Lỗi khi tạo thư nháp Gmail: {clean_err}") from None
+
     def create_draft(self, to: str, subject: str, body: str) -> Dict[str, Any]:
-        """Phiên 1 chỉ hỗ trợ đọc email. Tác vụ tạo nháp tạm thời ủy quyền cho mock."""
-        from app.tools.email import mock_email_provider
+        """Wrapper tương thích giao diện cũ: nếu có service/token tạo draft thật, ngược lại ủy quyền mock."""
+        if self.service is not None or (self.token_data and self.token_data.get("access_token")):
+            return self.create_draft_message(to=to, subject=subject, body=body)
+        from ..tools.email import mock_email_provider
         return mock_email_provider.create_draft(to=to, subject=subject, body=body)
 
+    def send_message(
+        self,
+        to: str,
+        cc: Optional[str] = None,
+        subject: str = "",
+        body: str = "",
+        sender_email: Optional[str] = None,
+    ) -> str:
+        """
+        Gửi email thật qua Gmail API (chỉ gọi từ bước thực thi sau khi người dùng duyệt).
+        - Dựng MIME UTF-8 bằng thư viện email chuẩn của Python.
+        - Người gửi LUÔN là địa chỉ Gmail đã xác thực của người dùng (không cho đặt From tùy ý).
+        - Trả về Gmail message id.
+        """
+        service = self._get_service()
+        if not service:
+            raise RuntimeError("Dịch vụ Gmail chưa sẵn sàng hoặc token đã hết hạn.")
+
+        # Xác định địa chỉ Gmail đã xác thực của người gửi (nếu chưa truyền vào)
+        verified_from = (sender_email or "").strip()
+        if not verified_from:
+            try:
+                profile = service.users().getProfile(userId="me").execute()
+                if isinstance(profile, dict):
+                    verified_from = (profile.get("emailAddress") or "").strip()
+            except Exception:
+                verified_from = ""
+
+        msg = MIMEText(body or "", "plain", "utf-8")
+        msg["To"] = to
+        if cc and cc.strip():
+            msg["Cc"] = cc.strip()
+        msg["Subject"] = subject
+        if verified_from:
+            msg["From"] = verified_from
+
+        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+        try:
+            res = service.users().messages().send(userId="me", body={"raw": raw}).execute()
+            return str((res or {}).get("id", ""))
+        except Exception as exc:
+            clean_err = sanitize_sensitive_data(str(exc))
+            logger.exception("Lỗi khi gửi email qua Gmail API: %s", clean_err, exc_info=False)
+            raise RuntimeError(f"Lỗi khi gửi email qua Gmail: {clean_err}") from None
+
     def send_email(self, to: str, subject: str, body: str) -> Dict[str, Any]:
-        """Phiên 1 chỉ hỗ trợ đọc email. Tác vụ gửi email tạm thời ủy quyền cho mock."""
-        from app.tools.email import mock_email_provider
-        return mock_email_provider.send_email(to=to, subject=subject, body=body)
+        """Wrapper tương thích giao diện cũ, ủy quyền cho send_message."""
+        msg_id = self.send_message(to=to, cc=None, subject=subject, body=body)
+        return {"success": True, "message_id": msg_id, "status": "sent", "to": to, "subject": subject}

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { AppIcon } from './AppIcon';
 
 interface ChatInputProps {
   onSend: (text: string) => void;
@@ -42,35 +43,37 @@ export const ChatInput = ({ onSend, disabled }: ChatInputProps) => {
       <div style={{
         display: 'flex',
         alignItems: 'flex-end',
-        gap: '8px',
-        backgroundColor: 'var(--md-surface-container-high)',
+        gap: '10px',
+        backgroundColor: 'var(--md-surface)',
         borderRadius: 'var(--radius-xl)',
-        padding: '10px 16px',
-        border: '1px solid var(--md-outline-variant)',
-        boxShadow: 'var(--elevation-1)',
-        transition: 'border-color var(--transition-fast), background var(--transition-fast)',
+        padding: '10px 14px 10px 18px',
+        border: 'none',
+        boxShadow: 'var(--elevation-2)',
+        transition: 'box-shadow var(--transition-fast), background var(--transition-fast)',
       }}>
         <textarea
           ref={textareaRef}
+          className="chat-input-textarea"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Nhập yêu cầu (ví dụ: 'tìm email', 'gửi email cho Minh', 'xem lịch')..."
+          placeholder="Nhập yêu cầu"
           disabled={disabled}
           rows={1}
-          aria-label="Nhập tin nhắn yêu cầu cho trợ lý"
+          aria-label="Nhập yêu cầu"
           style={{
             flex: 1,
             border: 'none',
             background: 'transparent',
             outline: 'none',
+            boxShadow: 'none',
             resize: 'none',
             fontSize: '15px',
             lineHeight: '1.4',
             fontFamily: 'inherit',
             color: 'var(--md-on-surface)',
             maxHeight: '140px',
-            padding: '4px 0',
+            padding: '5px 0',
           }}
         />
 
@@ -79,10 +82,10 @@ export const ChatInput = ({ onSend, disabled }: ChatInputProps) => {
           disabled={!text.trim() || disabled}
           aria-label="Gửi tin nhắn"
           style={{
-            width: '38px',
-            height: '38px',
-            borderRadius: 'var(--radius-full)',
-            backgroundColor: text.trim() && !disabled ? 'var(--md-primary)' : 'transparent',
+            width: '36px',
+            height: '36px',
+            borderRadius: 'var(--radius-md)',
+            backgroundColor: text.trim() && !disabled ? 'var(--md-primary)' : 'var(--md-surface-container)',
             color: text.trim() && !disabled ? 'var(--md-on-primary)' : 'var(--md-on-surface-variant)',
             display: 'flex',
             alignItems: 'center',
@@ -92,9 +95,7 @@ export const ChatInput = ({ onSend, disabled }: ChatInputProps) => {
             flexShrink: 0,
           }}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: '20px' }}>
-            arrow_upward
-          </span>
+          <AppIcon name="arrow_up" size={18} />
         </button>
       </div>
 

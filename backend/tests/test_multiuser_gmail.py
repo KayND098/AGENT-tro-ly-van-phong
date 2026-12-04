@@ -34,8 +34,10 @@ class TestMultiuserGmail(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path = os.path.join(self.temp_dir.name, "multiuser_gmail_test.db")
         self.orig_env = {}
-        for key in ("DATABASE_PATH", "LLM_PROVIDER", "EMAIL_PROVIDER", "APP_BASE_URL", "GMAIL_OWNER_EMAIL", "TOKEN_ENCRYPTION_KEY"):
+        for key in ("AUTH_MODE", "DATABASE_PATH", "LLM_PROVIDER", "EMAIL_PROVIDER", "APP_BASE_URL", "GMAIL_OWNER_EMAIL", "TOKEN_ENCRYPTION_KEY"):
             self.orig_env[key] = os.environ.get(key)
+
+        os.environ["AUTH_MODE"] = "google"
 
         from cryptography.fernet import Fernet
         os.environ["TOKEN_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
@@ -333,6 +335,221 @@ class TestMultiuserGmail(unittest.TestCase):
         app.dependency_overrides[require_user] = lambda: USER_A
         resp = self.client.post("/auth/google/disconnect-gmail")
         self.assertEqual(resp.status_code, 403)
+
+    def test_8_encryption_required_and_db_no_plaintext_or_client_secret(self):
+        """
+        Mục 1 & 2:
+        - Thiếu hoặc sai TOKEN_ENCRYPTION_KEY -> từ chối lưu (TokenEncryptionError), không lưu plaintext.
+        - Khi lưu hợp lệ: DB chỉ chứa ciphertext Fernet (gAAAAA...), không chứa access_token/refresh_token gốc lẫn client_secret.
+        """
+        import sqlite3
+        from app.auth.crypto import TokenEncryptionError
+
+        # 1. Thiếu khóa
+        saved_key = os.environ.pop("TOKEN_ENCRYPTION_KEY", None)
+        with self.assertRaises(TokenEncryptionError):
+            upsert_user_google_token(
+                user_id=USER_A["id"],
+                access_token="ya29.raw_secret_access",
+                refresh_token="1//raw_secret_refresh",
+                scopes="https://www.googleapis.com/auth/gmail.readonly",
+                db_path=self.db_path,
+            )
+
+        # 2. Sai khóa
+        os.environ["TOKEN_ENCRYPTION_KEY"] = "not-a-valid-fernet-key"
+        with self.assertRaises(TokenEncryptionError):
+            upsert_user_google_token(
+                user_id=USER_A["id"],
+                access_token="ya29.raw_secret_access",
+                refresh_token="1//raw_secret_refresh",
+                scopes="https://www.googleapis.com/auth/gmail.readonly",
+                db_path=self.db_path,
+            )
+
+        # 3. Khóa hợp lệ -> lưu thành công, kiểm tra raw DB không chứa token gốc và client_secret
+        os.environ["TOKEN_ENCRYPTION_KEY"] = saved_key
+        upsert_user_google_token(
+            user_id=USER_A["id"],
+            access_token="ya29.raw_secret_access",
+            refresh_token="1//raw_secret_refresh",
+            client_secret="GOCSPX-must_never_be_saved",
+            scopes="https://www.googleapis.com/auth/gmail.readonly",
+            db_path=self.db_path,
+        )
+
+        conn = sqlite3.connect(self.db_path)
+        try:
+            cols = [r[1] for r in conn.execute("PRAGMA table_info(user_google_tokens)").fetchall()]
+            self.assertNotIn("client_secret", cols)
+            row = conn.execute(
+                "SELECT access_token, refresh_token FROM user_google_tokens WHERE user_id = ?",
+                (USER_A["id"],),
+            ).fetchone()
+            self.assertIsNotNone(row)
+            self.assertTrue(row[0].startswith("gAAAAA"))
+            self.assertTrue(row[1].startswith("gAAAAA"))
+            self.assertNotIn("ya29.raw_secret_access", row[0])
+            self.assertNotIn("1//raw_secret_refresh", row[1])
+        finally:
+            conn.close()
+
+    def test_9_legacy_client_secret_column_migration(self):
+        """Mục 2: Bảng user_google_tokens cũ có cột client_secret -> init_auth_tables xóa cột an toàn."""
+        import sqlite3
+
+        legacy_db = os.path.join(self.temp_dir.name, "legacy_gmail.db")
+        conn = sqlite3.connect(legacy_db)
+        try:
+            conn.executescript("""
+                CREATE TABLE users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    google_sub TEXT UNIQUE NOT NULL,
+                    email TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    picture TEXT,
+                    created_at TEXT NOT NULL,
+                    last_login TEXT NOT NULL
+                );
+                CREATE TABLE user_google_tokens (
+                    user_id INTEGER PRIMARY KEY,
+                    access_token TEXT NOT NULL,
+                    refresh_token TEXT,
+                    token_uri TEXT,
+                    client_id TEXT,
+                    client_secret TEXT,
+                    scopes TEXT NOT NULL,
+                    expiry TEXT,
+                    updated_at TEXT NOT NULL
+                );
+            """)
+            conn.commit()
+        finally:
+            conn.close()
+
+        init_auth_tables(legacy_db)
+        conn2 = sqlite3.connect(legacy_db)
+        try:
+            cols = [r[1] for r in conn2.execute("PRAGMA table_info(user_google_tokens)").fetchall()]
+            self.assertNotIn("client_secret", cols)
+        finally:
+            conn2.close()
+
+    def test_10_scope_changed_and_session_mismatch_rejected(self):
+        """Mục 3: Callback từ chối nếu thiếu scope gmail.readonly hoặc session không khớp user_id."""
+        nonce = secrets.token_urlsafe(16)
+        state, _, _ = create_state(nonce=nonce, purpose="connect_gmail", user_id=USER_A["id"])
+
+        mock_flow = MagicMock()
+        mock_creds = MagicMock()
+        mock_creds.id_token = "fake_id_token"
+        mock_creds.token = "ya29.no_gmail_scope"
+        mock_creds.scopes = ["openid", "https://www.googleapis.com/auth/userinfo.email"]
+        mock_flow.credentials = mock_creds
+
+        fake_id_info = {
+            "sub": "sub_alice",
+            "email": USER_A["email"],
+            "name": USER_A["name"],
+            "nonce": nonce,
+            "aud": "fake_client_id",
+        }
+
+        mock_client_path = MagicMock()
+        mock_client_path.exists.return_value = True
+        mock_client_path.read_text.return_value = '{"web":{"client_id":"fake_client_id","client_secret":"fake_secret"}}'
+
+        session_tok = create_session(USER_A["id"], 1, db_path=self.db_path)
+        self.client.cookies.set("session_id", session_tok)
+
+        with patch("app.auth.router.get_web_client_file", return_value=mock_client_path), \
+             patch("google_auth_oauthlib.flow.Flow.from_client_secrets_file", return_value=mock_flow), \
+             patch("google.oauth2.id_token.verify_oauth2_token", return_value=fake_id_info):
+            resp = self.client.get(f"/auth/google/callback?state={state}&code=code1", follow_redirects=False)
+            self.assertEqual(resp.status_code, 302)
+            self.assertIn("error=scope_changed", resp.headers["location"])
+
+        # Kiểm tra session_mismatch khi user B dùng state của user A
+        state2, _, _ = create_state(nonce=nonce, purpose="connect_gmail", user_id=USER_A["id"])
+        mock_creds.scopes = ["openid", "https://www.googleapis.com/auth/gmail.readonly"]
+        session_bob = create_session(USER_B["id"], 1, db_path=self.db_path)
+        self.client.cookies.set("session_id", session_bob)
+
+        with patch("app.auth.router.get_web_client_file", return_value=mock_client_path), \
+             patch("google_auth_oauthlib.flow.Flow.from_client_secrets_file", return_value=mock_flow), \
+             patch("google.oauth2.id_token.verify_oauth2_token", return_value=fake_id_info):
+            resp2 = self.client.get(f"/auth/google/callback?state={state2}&code=code2", follow_redirects=False)
+            self.assertEqual(resp2.status_code, 302)
+            self.assertIn("error=session_mismatch", resp2.headers["location"])
+
+    def test_11_auth_me_no_tokens_disconnect_revokes_and_refresh_error_returns_not_connected(self):
+        """
+        Mục 4, 5, 6:
+        - GET /auth/me không bao giờ trả access_token hay refresh_token.
+        - POST /auth/google/disconnect-gmail gọi Google revoke rồi xóa dòng DB.
+        - search_email khi refresh token lỗi -> trả gmail_not_connected, không fallback token.json hay mock.
+        """
+        from app.tools.email import search_email_handler
+
+        upsert_user_google_token(
+            user_id=USER_A["id"],
+            access_token="ya29.secret_tok",
+            refresh_token="1//secret_ref",
+            scopes="https://www.googleapis.com/auth/gmail.readonly",
+            db_path=self.db_path,
+        )
+
+        # Mục 5: /auth/me không chứa token
+        app.dependency_overrides[require_user] = lambda: USER_A
+        me_data = self.client.get("/auth/me").json()
+        self.assertTrue(me_data["gmail_connected"])
+        self.assertNotIn("access_token", me_data)
+        self.assertNotIn("refresh_token", me_data)
+
+        # Mục 6: refresh lỗi -> gmail_not_connected, không fallback token.json/mock
+        with patch("app.providers.gmail_provider.GmailProvider.search_email", side_effect=RuntimeError("refresh failed")):
+            res = search_email_handler(query="họp", user=USER_A)
+            self.assertEqual(res.get("error"), "gmail_not_connected")
+            self.assertEqual(res["count"], 0)
+
+        # Mục 4: disconnect_gmail gọi revoke và xóa DB
+        with patch("httpx.Client") as mock_httpx:
+            mock_client_ctx = MagicMock()
+            mock_client_ctx.post.return_value = MagicMock(status_code=200)
+            mock_httpx.return_value.__enter__.return_value = mock_client_ctx
+            disc_resp = self.client.post(
+                "/auth/google/disconnect-gmail",
+                headers={"X-Requested-With": "XMLHttpRequest"},
+            )
+            self.assertEqual(disc_resp.status_code, 200)
+            mock_client_ctx.post.assert_called_once()
+            self.assertIn("oauth2.googleapis.com/revoke", mock_client_ctx.post.call_args[0][0])
+            self.assertIsNone(get_user_google_token(USER_A["id"], db_path=self.db_path))
+
+    def test_12_demo_mode_blocks_all_gmail_paths(self):
+        """Mục 7: Ở AUTH_MODE=demo mọi đường đi tới Gmail thật bị chặn."""
+        from app.tools.email import search_email_handler, get_email_provider, mock_email_provider
+
+        os.environ["AUTH_MODE"] = "demo"
+        os.environ["EMAIL_PROVIDER"] = "google"
+
+        self.assertIs(get_email_provider(), mock_email_provider)
+        with patch("app.providers.gmail_provider.GmailProvider") as mock_gp:
+            res = search_email_handler(query="doanh thu", user=USER_A)
+            mock_gp.assert_not_called()
+            self.assertGreater(res["count"], 0)
+
+        app.dependency_overrides[require_user] = lambda: USER_A
+        resp_conn = self.client.get("/auth/google/connect-gmail", follow_redirects=False)
+        self.assertEqual(resp_conn.status_code, 302)
+        self.assertIn("error=demo_mode_no_gmail", resp_conn.headers["location"])
+
+        resp_disc = self.client.post(
+            "/auth/google/disconnect-gmail",
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(resp_disc.status_code, 400)
+        self.assertEqual(resp_disc.json().get("error"), "demo_mode_no_gmail")
 
 
 if __name__ == "__main__":

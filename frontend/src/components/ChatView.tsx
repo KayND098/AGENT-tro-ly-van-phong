@@ -1,25 +1,40 @@
 import { useRef, useEffect } from 'react';
-import { ChatMessage } from '../types';
+import { ChatMessage, PendingAction, User } from '../types';
 import { EmptyState } from './EmptyState';
 import { ConfirmCard } from './ConfirmCard';
 import { ChatInput } from './ChatInput';
+import { ToolResultView } from './ToolResultView';
 
 interface ChatViewProps {
   messages: ChatMessage[];
   loading: boolean;
+  user?: User | null;
+  searchQuery?: string;
   onSend: (text: string) => void;
-  onApprove: (actionId: string, editedArgs?: Record<string, any>) => Promise<void>;
+  onApprove: (actionId: string, editedArgs?: Record<string, any>) => Promise<PendingAction | void>;
   onReject: (actionId: string) => Promise<void>;
   onEditPlaceholder: () => void;
+  onConnectGmail?: () => void;
+  onEnableSend?: () => void;
+  onEnableDrafts?: () => void;
+  onConnectCalendar?: () => void;
+  onConnectSheets?: () => void;
 }
 
 export const ChatView = ({
   messages,
   loading,
+  user,
+  searchQuery = '',
   onSend,
   onApprove,
   onReject,
   onEditPlaceholder,
+  onConnectGmail,
+  onEnableSend,
+  onEnableDrafts,
+  onConnectCalendar,
+  onConnectSheets,
 }: ChatViewProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -27,62 +42,15 @@ export const ChatView = ({
     scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
-  const renderToolResult = (msg: ChatMessage) => {
-    if (!msg.result) return null;
-
-    if (msg.tool_name === 'search_email' && msg.result.emails) {
-      return (
-        <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--md-on-surface-variant)' }}>
-            Kết quả tìm thấy ({msg.result.emails.length} email):
-          </div>
-          {msg.result.emails.map((e: any) => (
-            <div key={e.id} style={{
-              backgroundColor: 'var(--md-surface)',
-              border: '1px solid var(--md-outline-variant)',
-              borderRadius: 'var(--radius-md)',
-              padding: '12px',
-              fontSize: '13px',
-              boxShadow: 'var(--elevation-1)',
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                <strong>{e.from}</strong>
-                <span style={{ fontSize: '11px', color: 'var(--md-on-surface-variant)' }}>{e.date}</span>
-              </div>
-              <div style={{ fontWeight: 500, color: 'var(--md-primary)', marginBottom: '2px' }}>{e.subject}</div>
-              <div style={{ color: 'var(--md-on-surface-variant)', fontSize: '12px' }}>{e.body}</div>
-            </div>
-          ))}
-        </div>
-      );
-    }
-
-    if (msg.tool_name === 'list_events' && msg.result.events) {
-      return (
-        <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--md-on-surface-variant)' }}>
-            Lịch họp sắp tới ({msg.result.events.length}):
-          </div>
-          {msg.result.events.map((evt: any) => (
-            <div key={evt.id} style={{
-              backgroundColor: 'var(--md-surface)',
-              border: '1px solid var(--md-outline-variant)',
-              borderRadius: 'var(--radius-md)',
-              padding: '10px 14px',
-              fontSize: '13px',
-              boxShadow: 'var(--elevation-1)',
-            }}>
-              <div style={{ fontWeight: 600 }}>📅 {evt.title}</div>
-              <div style={{ fontSize: '12px', color: 'var(--md-on-surface-variant)', marginTop: '2px' }}>
-                {evt.start_time} - {evt.end_time}
-              </div>
-            </div>
-          ))}
-        </div>
-      );
-    }
-    return null;
-  };
+  const q = searchQuery.trim().toLowerCase();
+  const visibleMessages = q
+    ? messages.filter((m) =>
+        m.content.toLowerCase().includes(q)
+        || (m.tool_name || '').toLowerCase().includes(q)
+        || JSON.stringify(m.result || '').toLowerCase().includes(q)
+        || JSON.stringify(m.pending_action?.preview || '').toLowerCase().includes(q)
+      )
+    : messages;
 
   return (
     <div style={{
@@ -92,7 +60,6 @@ export const ChatView = ({
       position: 'relative',
       backgroundColor: 'var(--md-surface-container-low)',
     }}>
-      {/* Messages Scroll Area */}
       <div style={{
         flex: 1,
         overflowY: 'auto',
@@ -105,7 +72,19 @@ export const ChatView = ({
             <EmptyState onSelectPrompt={onSend} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              {messages.map((msg) => {
+              {q && (
+                <div style={{ fontSize: '12.5px', color: 'var(--md-on-surface-variant)', padding: '6px 12px', backgroundColor: 'var(--md-surface-container)', borderRadius: 'var(--radius-sm)' }}>
+                  Đang lọc theo "{searchQuery.trim()}" — hiển thị {visibleMessages.length}/{messages.length} tin nhắn
+                </div>
+              )}
+
+              {visibleMessages.length === 0 && q && (
+                <div style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--md-on-surface-variant)', fontSize: '14px' }}>
+                  Không tìm thấy tin nhắn nào khớp với "{searchQuery.trim()}".
+                </div>
+              )}
+
+              {visibleMessages.map((msg) => {
                 const isUser = msg.role === 'user';
                 return (
                   <div key={msg.id} style={{
@@ -129,14 +108,22 @@ export const ChatView = ({
                       {msg.content}
                     </div>
 
-                    {renderToolResult(msg)}
+                    <ToolResultView
+                      msg={msg}
+                      onConnectGmail={onConnectGmail}
+                      onConnectCalendar={onConnectCalendar}
+                      onConnectSheets={onConnectSheets}
+                      onEnableDrafts={onEnableDrafts}
+                    />
 
                     {msg.pending_action && (
                       <ConfirmCard
                         action={msg.pending_action}
+                        user={user}
                         onApprove={onApprove}
                         onReject={onReject}
                         onEditPlaceholder={onEditPlaceholder}
+                        onEnableSend={onEnableSend}
                       />
                     )}
 
@@ -147,7 +134,6 @@ export const ChatView = ({
                 );
               })}
 
-              {/* Gemini thinking effect */}
               {loading && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--md-primary)', fontSize: '13px', padding: '12px 0' }}>
                   <span className="material-symbols-outlined" style={{ animation: 'spin 1.5s linear infinite' }}>
@@ -162,7 +148,6 @@ export const ChatView = ({
         </div>
       </div>
 
-      {/* Input Bar */}
       <ChatInput onSend={onSend} disabled={loading} />
     </div>
   );

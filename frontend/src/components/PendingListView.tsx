@@ -1,21 +1,36 @@
-import { PendingAction } from '../types';
+import { PendingAction, User } from '../types';
 import { ConfirmCard } from './ConfirmCard';
 
 interface PendingListViewProps {
   pendingActions: PendingAction[];
-  onApprove: (actionId: string, editedArgs?: Record<string, any>) => Promise<void>;
+  user?: User | null;
+  searchQuery?: string;
+  onApprove: (actionId: string, editedArgs?: Record<string, any>) => Promise<PendingAction | void>;
   onReject: (actionId: string) => Promise<void>;
   onEditPlaceholder: () => void;
   onRefresh: () => void;
+  onEnableSend?: () => void;
 }
 
 export const PendingListView = ({
   pendingActions,
+  user,
+  searchQuery = '',
   onApprove,
   onReject,
   onEditPlaceholder,
   onRefresh,
+  onEnableSend,
 }: PendingListViewProps) => {
+  const q = searchQuery.trim().toLowerCase();
+  const visibleActions = q
+    ? pendingActions.filter((a) =>
+        a.tool_name.toLowerCase().includes(q)
+        || JSON.stringify(a.preview || '').toLowerCase().includes(q)
+        || JSON.stringify(a.original_args || '').toLowerCase().includes(q)
+      )
+    : pendingActions;
+
   return (
     <div style={{
       maxWidth: '800px',
@@ -55,7 +70,7 @@ export const PendingListView = ({
         </button>
       </div>
 
-      {pendingActions.length === 0 ? (
+      {visibleActions.length === 0 ? (
         <div style={{
           backgroundColor: 'var(--md-surface)',
           padding: '48px 24px',
@@ -68,21 +83,23 @@ export const PendingListView = ({
             check_circle
           </span>
           <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--md-on-surface)' }}>
-            Không có hành động nào đang chờ duyệt
+            {q ? `Không có thẻ chờ duyệt nào khớp "${searchQuery.trim()}"` : 'Không có hành động nào đang chờ duyệt'}
           </div>
           <div style={{ fontSize: '13px', marginTop: '4px' }}>
-            Mọi yêu cầu gửi email hoặc xóa dữ liệu mới sẽ xuất hiện tại đây và trong cuộc trò chuyện.
+            Mọi yêu cầu gửi email, tạo lịch hoặc thay đổi sheet mới sẽ xuất hiện tại đây và trong cuộc trò chuyện.
           </div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {pendingActions.map((action) => (
+          {visibleActions.map((action) => (
             <ConfirmCard
               key={action.id}
               action={action}
+              user={user}
               onApprove={onApprove}
               onReject={onReject}
               onEditPlaceholder={onEditPlaceholder}
+              onEnableSend={onEnableSend}
             />
           ))}
         </div>

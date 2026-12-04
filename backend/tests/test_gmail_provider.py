@@ -123,15 +123,16 @@ class TestGmailAPIError(unittest.TestCase):
         mock_provider = MagicMock()
         mock_provider.search_email.side_effect = RuntimeError("Mô phỏng lỗi API")
 
-        with patch.object(email_module, "get_email_provider", return_value=mock_provider):
-            result = email_module.search_email_handler("test")
-            self.assertIsInstance(result, dict)
-            self.assertEqual(result["count"], 0)
-            self.assertIn("error", result)
-            self.assertIsInstance(result["error"], str)
-            self.assertGreater(len(result["error"]), 0)
-            # Thông báo lỗi phải thân thiện, không lộ token
-            self.assertNotIn("ya29.", result["error"])
+        with patch.dict(os.environ, {"EMAIL_PROVIDER": "mock", "AUTH_MODE": "google"}, clear=False):
+            with patch.object(email_module, "get_email_provider", return_value=mock_provider):
+                result = email_module.search_email_handler("test")
+                self.assertIsInstance(result, dict)
+                self.assertEqual(result["count"], 0)
+                self.assertIn("error", result)
+                self.assertIsInstance(result["error"], str)
+                self.assertGreater(len(result["error"]), 0)
+                # Thông báo lỗi phải thân thiện, không lộ token
+                self.assertNotIn("ya29.", result["error"])
 
     def test_sanitize_removes_access_token(self):
         """Hàm sanitize_sensitive_data che token chuẩn ya29.xxx."""

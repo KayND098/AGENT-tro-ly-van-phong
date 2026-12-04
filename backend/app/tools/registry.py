@@ -31,19 +31,27 @@ class RegisteredTool:
         self.execute_fn = execute_fn
         self.dry_run_fn = dry_run_fn
 
-    def execute(self, user: Optional[Dict[str, Any]] = None, **kwargs) -> Any:
+    def _call_with_optional_user(
+        self,
+        fn: Callable[..., Any],
+        user: Optional[Dict[str, Any]] = None,
+        **kwargs,
+    ) -> Any:
         import inspect
-        sig = inspect.signature(self.execute_fn)
+        sig = inspect.signature(fn)
         call_kwargs = dict(kwargs)
         if "user" in sig.parameters:
             call_kwargs["user"] = user
         elif any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
             call_kwargs["user"] = user
-        return self.execute_fn(**call_kwargs)
+        return fn(**call_kwargs)
 
-    def preview(self, **kwargs) -> Dict[str, Any]:
+    def execute(self, user: Optional[Dict[str, Any]] = None, **kwargs) -> Any:
+        return self._call_with_optional_user(self.execute_fn, user=user, **kwargs)
+
+    def preview(self, user: Optional[Dict[str, Any]] = None, **kwargs) -> Dict[str, Any]:
         if self.dry_run_fn:
-            return self.dry_run_fn(**kwargs)
+            return self._call_with_optional_user(self.dry_run_fn, user=user, **kwargs)
         return kwargs
 
     def validate_args(self, args: Dict[str, Any]) -> Tuple[bool, Optional[str]]:

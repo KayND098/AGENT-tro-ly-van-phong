@@ -83,8 +83,11 @@ Nếu muốn kết nối với tài khoản Google thật (OAuth 2.0 Web Applica
    AUTH_MODE=google
    GOOGLE_WEB_CLIENT_FILE=backend/secrets/web_client_secret.json
    EMAIL_PROVIDER=google
+   CALENDAR_PROVIDER=google
+   SHEETS_PROVIDER=google
+   GOOGLE_SHEETS_DEFAULT_ID=your_spreadsheet_id_here
    ```
-5. Đăng nhập bằng tài khoản Google trên giao diện. Từng người dùng có thể kết nối Gmail riêng biệt qua menu tài khoản ở góc trên bên phải.
+5. Đăng nhập bằng tài khoản Google trên giao diện. Từng người dùng có thể cấp quyền riêng biệt cho **Gmail (đọc / tạo nháp / gửi)**, **Google Calendar** và **Google Sheets** trong tab **Cài đặt**.
 
 ---
 

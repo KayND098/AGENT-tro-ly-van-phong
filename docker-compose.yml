@@ -14,11 +14,24 @@ services:
       - DOCS_DIR=/app/data/docs
       - APP_BASE_URL=${APP_BASE_URL:-http://localhost:5173}
       - EMAIL_PROVIDER=${EMAIL_PROVIDER:-mock}
+      - CALENDAR_PROVIDER=${CALENDAR_PROVIDER:-mock}
+      - SHEETS_PROVIDER=${SHEETS_PROVIDER:-mock}
+      - GOOGLE_CALENDAR_ID=${GOOGLE_CALENDAR_ID:-primary}
+      - GOOGLE_SHEETS_DEFAULT_ID=${GOOGLE_SHEETS_DEFAULT_ID:-}
+      - APP_TIMEZONE=${APP_TIMEZONE:-Asia/Ho_Chi_Minh}
+      - APP_TIMEZONE_OFFSET=${APP_TIMEZONE_OFFSET:-+07:00}
+      - EMAIL_SEND_ENABLED=${EMAIL_SEND_ENABLED:-false}
+      - EMAIL_SEND_ALLOWLIST=${EMAIL_SEND_ALLOWLIST:-self}
+      - EMAIL_SEND_DAILY_LIMIT=${EMAIL_SEND_DAILY_LIMIT:-20}
       - LLM_PROVIDER=${LLM_PROVIDER:-fake}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.8-flash}
+      - GEMINI_FALLBACK_MODEL=${GEMINI_FALLBACK_MODEL:-gemini-2.5-flash}
+      - GEMINI_MAX_RETRIES=${GEMINI_MAX_RETRIES:-2}
+      - GEMINI_RETRY_BASE_DELAY=${GEMINI_RETRY_BASE_DELAY:-1.0}
       - SESSION_DAYS=${SESSION_DAYS:-30}
       - TOKEN_ENCRYPTION_KEY=${TOKEN_ENCRYPTION_KEY:-}
+      - ALLOWED_EMAILS=${ALLOWED_EMAILS:-}
       - GOOGLE_WEB_CLIENT_FILE=${GOOGLE_WEB_CLIENT_FILE:-/app/secrets/web_client_secret.json}
     volumes:
       - office_data:/data
@@ -40,7 +53,8 @@ services:
       # NGUY CƠ: Ở chế độ demo, mọi thiết bị trong cùng mạng Wi-Fi/LAN đều có thể truy cập
       # và thực thi các thao tác trợ lý mà không cần xác thực mật khẩu.
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - office_net
 

@@ -53,3 +53,7 @@ secrets/
 backend/secrets/
 token.json
 client_secret*.json
+
+# PyInstaller generated spec & Windows shortcuts
+*.spec
+*.lnk

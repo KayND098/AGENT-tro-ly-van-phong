@@ -3,9 +3,11 @@ import { AuditLogItem } from '../types';
 
 interface AuditLogViewProps {
   apiUrl: string;
+  searchQuery?: string;
+  onUnauthorized?: () => void;
 }
 
-export const AuditLogView = ({ apiUrl }: AuditLogViewProps) => {
+export const AuditLogView = ({ apiUrl, searchQuery = '', onUnauthorized }: AuditLogViewProps) => {
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [typeFilter, setTypeFilter] = useState('ALL');
@@ -18,6 +20,10 @@ export const AuditLogView = ({ apiUrl }: AuditLogViewProps) => {
         credentials: 'same-origin',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
       });
+      if (res.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         setLogs(data.logs || []);
@@ -47,9 +53,14 @@ export const AuditLogView = ({ apiUrl }: AuditLogViewProps) => {
     }
   };
 
+  const q = searchQuery.trim().toLowerCase();
   const filteredLogs = logs.filter((item) => {
     if (typeFilter !== 'ALL' && item.action_type !== typeFilter) return false;
     if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+    if (q) {
+      const hay = `${item.action_type} ${item.tool_name} ${item.status} ${item.original_args} ${item.edited_args || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     return true;
   });
 
@@ -110,10 +121,14 @@ export const AuditLogView = ({ apiUrl }: AuditLogViewProps) => {
         >
           <option value="ALL">Tất cả loại hành động</option>
           <option value="EXECUTE_READ">Đọc dữ liệu (Read)</option>
+          <option value="EXECUTE_REVERSIBLE">Tạo nháp / Hoàn tác được</option>
           <option value="PENDING_CREATED">Tạo yêu cầu duyệt</option>
           <option value="APPROVED">Đã duyệt (Approved)</option>
           <option value="REJECTED">Đã hủy (Rejected)</option>
           <option value="EXPIRED">Đã hết hạn (Expired)</option>
+          <option value="DOCUMENT_UPLOADED">Tải lên tài liệu</option>
+          <option value="DOCUMENT_DELETED">Xóa tài liệu</option>
+          <option value="UNAUTHORIZED_ACCESS">Truy cập trái phép</option>
         </select>
 
         <select
@@ -132,6 +147,7 @@ export const AuditLogView = ({ apiUrl }: AuditLogViewProps) => {
           <option value="ALL">Tất cả trạng thái</option>
           <option value="SUCCESS">Thành công (SUCCESS)</option>
           <option value="PENDING">Chờ duyệt (PENDING)</option>
+          <option value="FAILED">Thất bại (FAILED)</option>
           <option value="REJECTED">Đã hủy (REJECTED)</option>
           <option value="EXPIRED">Hết hạn (EXPIRED)</option>
         </select>
@@ -177,8 +193,8 @@ export const AuditLogView = ({ apiUrl }: AuditLogViewProps) => {
                         borderRadius: 'var(--radius-full)',
                         fontSize: '11px',
                         fontWeight: 700,
-                        backgroundColor: log.status === 'SUCCESS' ? 'var(--md-success-container)' : log.status === 'REJECTED' ? 'var(--md-error-container)' : 'var(--md-warning-container)',
-                        color: log.status === 'SUCCESS' ? 'var(--md-on-success-container)' : log.status === 'REJECTED' ? 'var(--md-on-error-container)' : 'var(--md-on-warning-container)',
+                        backgroundColor: log.status === 'SUCCESS' ? 'var(--md-success-container)' : (log.status === 'REJECTED' || log.status === 'FAILED') ? 'var(--md-error-container)' : 'var(--md-warning-container)',
+                        color: log.status === 'SUCCESS' ? 'var(--md-on-success-container)' : (log.status === 'REJECTED' || log.status === 'FAILED') ? 'var(--md-on-error-container)' : 'var(--md-on-warning-container)',
                       }}>
                         {log.status}
                       </span>

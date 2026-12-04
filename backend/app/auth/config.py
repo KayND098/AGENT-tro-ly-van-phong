@@ -65,6 +65,23 @@ IDENTITY_SCOPES = [
     "https://www.googleapis.com/auth/userinfo.profile",
 ]
 
+GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose"
+GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
+CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets"
+DRIVE_METADATA_SCOPE = "https://www.googleapis.com/auth/drive.metadata.readonly"
+DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+
+ALL_WORKSPACE_SCOPES = [
+    GMAIL_READONLY_SCOPE,
+    GMAIL_COMPOSE_SCOPE,
+    GMAIL_SEND_SCOPE,
+    CALENDAR_EVENTS_SCOPE,
+    SHEETS_SCOPE,
+    DRIVE_READONLY_SCOPE,
+]
+
 def get_auth_mode() -> str:
     """
     Trả về 'google' hoặc 'demo'.
