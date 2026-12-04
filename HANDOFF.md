@@ -303,6 +303,7 @@ Tài liệu bàn giao nhanh trạng thái hiện tại của dự án để ti�
 - [x] **Phiên bản `v1.6.1` — Logo nhận diện & Icon Windows mới (`BrandLogo.tsx`, `favicon.svg`, `assets/app_icon.ico`)**: Logo squircle xanh nước biển + tài liệu & ngôi sao AI 4 cánh, gắn vào TopBar, LoginPage, favicon và `--icon` của PyInstaller `.exe`.
 - [x] **Phiên bản `v1.6.2` — Ô nhập chat không viền (`ChatInput.tsx`, `theme.css`)**: Bỏ viền & khung focus nội bộ, placeholder gọn `"Nhập yêu cầu"`.
 - [x] **Phiên bản `v1.6.3` — Logo & Icon chuẩn iOS 18 (`BrandLogo.tsx`, `favicon.svg`, `EmptyState.tsx`)**: Squircle gradient xanh nước biển dọc kiểu iOS 18 + biểu tượng trắng đặc sắc nét.
+- [x] **Phiên bản `v1.6.4` — Nạp `.env` thuần Python & phân giải `GOOGLE_WEB_CLIENT_FILE` theo thư mục `.exe` (`desktop_app.py`)**: Đảm bảo bản đóng gói `.exe` luôn nhận đúng chế độ Google + Gemini thật.
 
 ---
 
